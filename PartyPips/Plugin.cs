@@ -33,8 +33,9 @@ public sealed class Plugin : IDalamudPlugin
         this.config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         this.scores = new ScoreService(this.config, UltimateDutyNames());
         this.duty = new DutyDetector(this.config, this.scores);
-        this.overlay = new PartyOverlay(this.config, this.scores, this.duty);
-        this.configWindow = new ConfigWindow(this.config, this.scores, this.duty, this.overlay);
+        var art = new DutyArt(this.config, this.duty);
+        this.overlay = new PartyOverlay(this.config, this.scores, this.duty, art);
+        this.configWindow = new ConfigWindow(this.config, this.scores, this.duty, this.overlay, art);
         this.windows.AddWindow(this.configWindow);
 
         Services.CommandManager.AddHandler(Command, new CommandInfo((_, _) => this.configWindow.Toggle())

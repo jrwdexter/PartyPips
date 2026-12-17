@@ -33,6 +33,9 @@ public sealed class DutyDetector
     /// <summary>The English duty name. FFLogs uses English names, so matching uses this.</summary>
     public string EnglishDutyName { get; private set; } = string.Empty;
     public bool IsHighEndDuty { get; private set; }
+
+    /// <summary>The current duty's Duty Finder banner image id, or 0.</summary>
+    public uint DutyImage { get; private set; }
     public EncounterInfo? Encounter { get; private set; }
     public string MatchSource { get; private set; } = "none";
 
@@ -133,6 +136,7 @@ public sealed class DutyDetector
         this.IsHighEndDuty = false;
         this.DutyName = string.Empty;
         this.EnglishDutyName = string.Empty;
+        this.DutyImage = 0;
 
         var tt = Services.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(territory);
         if (tt == null)
@@ -150,6 +154,7 @@ public sealed class DutyDetector
         this.DutyName = cfc.Value.Name.ExtractText();
         this.EnglishDutyName = cfcEn.Value.Name.ExtractText();
         this.IsHighEndDuty = IsHighEnd(cfcEn.Value);
+        this.DutyImage = cfc.Value.Image;
         Services.Log.Debug($"Territory {territory}: '{this.EnglishDutyName}' high-end={this.IsHighEndDuty}");
     }
 

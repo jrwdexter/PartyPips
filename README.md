@@ -37,6 +37,12 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 4. Type `/pips`. Paste an FFLogs client ID and secret (make one at https://www.fflogs.com/api/clients/), then click "Test connection".
 5. To check the layout outside a raid, turn on "Preview everywhere".
 
+## Duty art
+
+- **Banners:** the tooltip and the settings show the game's own Duty Finder banner for the fight. The plugin loads it from the game files; nothing is downloaded.
+- **Type glyphs:** each duty type has a small glyph: claw marks (Savage), lightning (Extreme), crown (Ultimate), moon (Unreal), gate (Criterion), banner (Field Op) and sparkle (Other).
+- **Fight list:** a fight shows its banner when the plugin knows its duty: the duty name matches (ultimates), or you were in that duty before. Other fights show their type glyph.
+
 ## Commands
 
 - `/pips`: open the settings.

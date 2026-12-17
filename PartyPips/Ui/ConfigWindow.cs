@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using Dalamud.Utility;
 using PartyPips.Data;
@@ -23,13 +24,15 @@ public sealed class ConfigWindow : Window
     private readonly ScoreService scores;
     private readonly DutyDetector duty;
     private readonly PartyOverlay overlay;
+    private readonly DutyArt art;
     private readonly Dictionary<string, EncounterPicker> pickers = new();
     private string testStatus = string.Empty;
     private bool testing;
 
-    public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty, PartyOverlay overlay)
+    public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty, PartyOverlay overlay, DutyArt art)
         : base("Party Pips###PartyPipsConfig")
     {
+        this.art = art;
         this.config = config;
         this.scores = scores;
         this.duty = duty;
@@ -196,6 +199,8 @@ public sealed class ConfigWindow : Window
 
     private void DrawDuty()
     {
+        if (this.duty.IsHighEndDuty && GlyphUi.Banner(this.duty.DutyImage, 300f * ImGuiHelpers.GlobalScale))
+            ImGui.Spacing();
         ImGui.Text($"Territory: {this.duty.TerritoryId}");
         ImGui.Text($"Duty: {(this.duty.DutyName.Length > 0 ? this.duty.DutyName : "(none)")}");
         ImGui.Text($"High-end duty: {(this.duty.IsHighEndDuty ? "yes" : "no")}");
@@ -240,13 +245,13 @@ public sealed class ConfigWindow : Window
         }
 
         if (!this.pickers.TryGetValue(label, out var picker))
-            this.pickers[label] = picker = new EncounterPicker(label);
+            this.pickers[label] = picker = new EncounterPicker(label, this.art);
         if (picker.Draw(all, current, noneLabel, out var selected))
             onSelect(selected);
     }
 
     /// <summary>Three linked selectors: expansion, then duty type, then fight.</summary>
-    private sealed class EncounterPicker(string label)
+    private sealed class EncounterPicker(string label, DutyArt art)
     {
         private int expansionId = int.MinValue;
         private DutyCategory type = DutyCategory.Excluded;
@@ -297,16 +302,30 @@ public sealed class ConfigWindow : Window
             if (!types.Contains(this.type))
                 this.type = types[0];
 
-            if (ImGui.BeginCombo($"Type##{label}", DutyCatalog.DisplayName(this.type)))
+            // Each type has its glyph: in the closed combo and on every row of the list.
+            var glyph = MathF.Round(ImGui.GetFontSize() * 1.15f);
+            var gap = glyph + (ImGui.GetStyle().ItemInnerSpacing.X * 2);
+            var parentDl = ImGui.GetWindowDrawList();
+            var framePos = ImGui.GetCursorScreenPos();
+            var frameH = ImGui.GetFrameHeight();
+            var open = ImGui.BeginCombo($"Type##{label}", GlyphUi.Pad(gap) + DutyCatalog.DisplayName(this.type));
+            if (open)
             {
+                ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
                 foreach (var t in types)
                 {
-                    if (ImGui.Selectable($"{DutyCatalog.DisplayName(t)}##{label}type{t}", t == this.type))
+                    var p = ImGui.GetCursorScreenPos();
+                    if (ImGui.Selectable($"{GlyphUi.Pad(gap)}{DutyCatalog.DisplayName(t)}##{label}type{t}", t == this.type, ImGuiSelectableFlags.None, new Vector2(0, glyph + 2)))
                         this.type = t;
+                    DutyGlyphs.Draw(new ImGuiCanvas(ImGui.GetWindowDrawList()), t, p + new Vector2(0, 1), glyph);
                 }
 
+                ImGui.PopStyleVar();
                 ImGui.EndCombo();
             }
+
+            DutyGlyphs.Draw(new ImGuiCanvas(parentDl), this.type,
+                framePos + new Vector2(ImGui.GetStyle().FramePadding.X * 0.6f, (frameH - glyph) * 0.5f), glyph);
 
             // Release order, newest at the top. FFLogs gives encounters rising ids as content
             // releases (M1 < M4, and each tier after the last), so sort by encounter id, newest
@@ -332,14 +351,34 @@ public sealed class ConfigWindow : Window
                     changed = true;
                 }
 
+                var thumbH = MathF.Round(ImGui.GetFontSize() * 1.9f);
+                var thumbW = MathF.Round(thumbH * DutyArt.Aspect);
+                var pad = GlyphUi.Pad(thumbW + (ImGui.GetStyle().ItemInnerSpacing.X * 2));
+                ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
                 foreach (var e in fights)
                 {
-                    if (ImGui.Selectable($"{Label(e)}##{label}fight{e.Id}", e.Id == current))
+                    var p = ImGui.GetCursorScreenPos() + new Vector2(0, 1);
+                    if (ImGui.Selectable($"{pad}{Label(e)}##{label}fight{e.Id}", e.Id == current, ImGuiSelectableFlags.None, new Vector2(0, thumbH + 2)))
                     {
                         selected = e.Id;
                         changed = true;
                     }
+
+                    var dl = ImGui.GetWindowDrawList();
+                    if (DutyArt.Texture(art.ImageFor(e)) is { } tex)
+                    {
+                        dl.AddImageRounded(tex.Handle, p, p + new Vector2(thumbW, thumbH), Vector2.Zero, Vector2.One, 0xFFFFFFFF, thumbH * 0.12f);
+                    }
+                    else
+                    {
+                        // No known duty: a quiet placeholder with the type glyph in the middle.
+                        dl.AddRectFilled(p, p + new Vector2(thumbW, thumbH), ImGui.GetColorU32(DutyGlyphs.ColorOf(e.Category).WithAlpha(0.08f)), thumbH * 0.12f);
+                        var g = MathF.Round(thumbH * 0.72f);
+                        DutyGlyphs.Draw(new ImGuiCanvas(dl), e.Category, p + new Vector2((thumbW - g) * 0.5f, (thumbH - g) * 0.5f), g);
+                    }
                 }
+
+                ImGui.PopStyleVar();
 
                 ImGui.EndCombo();
             }

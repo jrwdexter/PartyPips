@@ -22,11 +22,13 @@ public sealed class PartyOverlay
     private readonly Configuration config;
     private readonly ScoreService scores;
     private readonly DutyDetector duty;
+    private readonly DutyArt art;
     private readonly List<PartyRow> rows = new();
     private readonly Dictionary<string, double> readySince = new();
 
-    public PartyOverlay(Configuration config, ScoreService scores, DutyDetector duty)
+    public PartyOverlay(Configuration config, ScoreService scores, DutyDetector duty, DutyArt art)
     {
+        this.art = art;
         this.config = config;
         this.scores = scores;
         this.duty = duty;
@@ -243,8 +245,18 @@ public sealed class PartyOverlay
         ImGui.BeginTooltip();
         try
         {
-            // 1. Duty
-            var metric = this.config.Metric.ToString().ToUpperInvariant();
+            // 1. Duty: the game's banner when known, then the type glyph and the duty name.
+            var metric = GlyphUi.MetricName(this.config.Metric);
+            var image = this.duty.IsHighEndDuty ? this.duty.DutyImage : enc != null ? this.art.ImageFor(enc) : 0;
+            if (GlyphUi.Banner(image, 260f * ImGuiHelpers.GlobalScale))
+                ImGui.Spacing();
+            if (enc != null)
+            {
+                GlyphUi.Inline(enc.Category);
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+            }
+
             ImGui.Text(this.duty.IsHighEndDuty && this.duty.DutyName.Length > 0
                 ? this.duty.DutyName
                 : enc != null ? $"Preview: {enc.Name}" : "Preview");
@@ -252,7 +264,7 @@ public sealed class PartyOverlay
                 ImGui.TextDisabled($"{enc.Name}  ·  {DutyCatalog.DisplayName(enc.Category)}  ·  {enc.Expansion}  ·  {metric}");
             ImGui.TextDisabled(row.Character != null ? $"{row.Name} @ {row.Character.WorldName}" : row.Name);
 
-            ImGui.Separator();
+            Divider();
 
             var badgeOnJob = this.BadgeJobKey(row) != null;
             if (data.State is LoadState.Ready or LoadState.NoLogs)
@@ -266,7 +278,7 @@ public sealed class PartyOverlay
                 if (jobKey != null)
                     DrawSummary(data.Summarize(jobKey), $"No ranked kills as {Jobs.DisplayName(row.JobId)}.", false);
 
-                ImGui.Separator();
+                Divider();
 
                 // 3. All job performance
                 ImGui.Text("All jobs");
@@ -289,7 +301,7 @@ public sealed class PartyOverlay
                     ImGui.Text(message);
             }
 
-            ImGui.Separator();
+            Divider();
 
             // 4. Footer notes
             var mode = this.config.Mode == ScoreMode.Best ? "best" : "median";
@@ -318,6 +330,15 @@ public sealed class PartyOverlay
             ImGui.Image(tex.Handle, size);
             ImGui.SameLine();
         }
+    }
+
+    /// <summary>A divider with a little space above and below it.</summary>
+    private static void Divider()
+    {
+        var pad = new Vector2(0, 3f * ImGuiHelpers.GlobalScale);
+        ImGui.Dummy(pad);
+        ImGui.Separator();
+        ImGui.Dummy(pad);
     }
 
     private static void BadgeMarker()
