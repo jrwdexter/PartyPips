@@ -265,6 +265,7 @@ public sealed class ConfigWindow : Window
                 }
             }
 
+            // Newest expansion at the top. FFLogs expansion ids rise with each release.
             var expansions = all
                 .GroupBy(e => e.ExpansionId)
                 .OrderByDescending(g => g.Key)
@@ -305,9 +306,14 @@ public sealed class ConfigWindow : Window
                 ImGui.EndCombo();
             }
 
+            // Release order, newest at the top. FFLogs gives encounters rising ids as content
+            // releases (M1 < M4, and each tier after the last), so sort by encounter id, newest
+            // first. A fight listed in two zones (for example a legacy ultimates zone) shows once,
+            // under its current zone.
             var fights = all
                 .Where(e => e.ExpansionId == this.expansionId && e.Category == this.type)
-                .OrderBy(e => e.ZoneFrozen)
+                .OrderByDescending(e => e.Id)
+                .ThenBy(e => e.ZoneFrozen)
                 .ThenByDescending(e => e.ZoneId)
                 .DistinctBy(e => e.Id)
                 .ToList();
