@@ -3,7 +3,7 @@
     "Author": "jrwdexter",
     "Name": "Party Pips",
     "InternalName": "PartyPips",
-    "AssemblyVersion": "0.1.16.0",
+    "AssemblyVersion": "0.1.17.0",
     "Description": "Shows each party member's FFLogs best or median parse as colored pips beside the party list. Only shows in high-end duties. Needs your own FFLogs API client.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/jrwdexter/PartyPips",
@@ -22,10 +22,10 @@
     "IconUrl": "https://raw.githubusercontent.com/jrwdexter/PartyPips/main/PartyPips/images/icon.png",
     "Punchline": "FFLogs parse pips next to your party list in savage, extreme and ultimate duties.",
     "AcceptsFeedback": true,
-    "DownloadLinkInstall": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.16.0/latest.zip",
-    "DownloadLinkUpdate": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.16.0/latest.zip",
-    "DownloadLinkTesting": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.16.0/latest.zip",
-    "LastUpdate": 1797485539,
+    "DownloadLinkInstall": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.17.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.17.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/jrwdexter/PartyPips/releases/download/v0.1.17.0/latest.zip",
+    "LastUpdate": 1797486072,
     "IsHide": false,
     "IsTestingExclusive": false
   }
