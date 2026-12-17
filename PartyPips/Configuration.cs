@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using Dalamud.Configuration;
+
+namespace PartyPips;
+
+public enum ScoreMode
+{
+    Best,
+    Median,
+}
+
+public enum RankMetric
+{
+    rdps,
+    adps,
+    ndps,
+}
+
+public enum BadgeSide
+{
+    Right,
+    Left,
+}
+
+[Serializable]
+public sealed class Configuration : IPluginConfiguration
+{
+    public int Version { get; set; } = 1;
+
+    // FFLogs API client (https://www.fflogs.com/api/clients/). Stored in plain text in the plugin config folder.
+    public string FFLogsClientId { get; set; } = string.Empty;
+    public string FFLogsClientSecret { get; set; } = string.Empty;
+
+    public ScoreMode Mode { get; set; } = ScoreMode.Best;
+    public RankMetric Metric { get; set; } = RankMetric.rdps;
+
+    public bool ShowNumber { get; set; } = true;
+    public bool ShowKillCount { get; set; } = false;
+    public bool ShowSelf { get; set; } = true;
+    public float BadgeScale { get; set; } = 1.0f;
+    public BadgeSide Side { get; set; } = BadgeSide.Right;
+    public float OffsetX { get; set; } = 4f;
+    public float OffsetY { get; set; } = 0f;
+
+    /// <summary>Show the overlay everywhere, not only in high-end duties. For testing the layout.</summary>
+    public bool PreviewEverywhere { get; set; } = false;
+
+    public int CacheMinutes { get; set; } = 30;
+
+    /// <summary>Manual duty mapping: TerritoryType row id to FFLogs encounter id.</summary>
+    public Dictionary<uint, int> EncounterOverrides { get; set; } = new();
+
+    public void Save() => Services.PluginInterface.SavePluginConfig(this);
+}

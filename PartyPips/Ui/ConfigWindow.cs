@@ -1,0 +1,211 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using Dalamud.Utility;
+using PartyPips.Data;
+using PartyPips.Game;
+
+namespace PartyPips.Ui;
+
+public sealed class ConfigWindow : Window
+{
+    private static readonly string[] ModeNames = { "Best parse", "Median parse" };
+    private static readonly string[] MetricNames = { "rDPS", "aDPS", "nDPS" };
+    private static readonly string[] SideNames = { "Right of the party list", "Left of the party list" };
+
+    private readonly Configuration config;
+    private readonly ScoreService scores;
+    private readonly DutyDetector duty;
+    private string testStatus = string.Empty;
+    private bool testing;
+
+    public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty)
+        : base("Party Pips###PartyPipsConfig")
+    {
+        this.config = config;
+        this.scores = scores;
+        this.duty = duty;
+        this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 360), MaximumSize = new Vector2(900, 1200) };
+        this.Size = new Vector2(480, 560);
+        this.SizeCondition = ImGuiCond.FirstUseEver;
+    }
+
+    public override void Draw()
+    {
+        if (ImGui.CollapsingHeader("FFLogs API", ImGuiTreeNodeFlags.DefaultOpen))
+            this.DrawApi();
+        if (ImGui.CollapsingHeader("Display", ImGuiTreeNodeFlags.DefaultOpen))
+            this.DrawDisplay();
+        if (ImGui.CollapsingHeader("Current duty", ImGuiTreeNodeFlags.DefaultOpen))
+            this.DrawDuty();
+    }
+
+    private void DrawApi()
+    {
+        ImGui.TextWrapped("Create a client at fflogs.com/api/clients (any name, any redirect URL, leave 'Public client' unchecked). Paste its ID and secret here.");
+        if (ImGui.Button("Open FFLogs API clients page"))
+            Util.OpenLink("https://www.fflogs.com/api/clients/");
+
+        var id = this.config.FFLogsClientId;
+        var secret = this.config.FFLogsClientSecret;
+        var changed = ImGui.InputText("Client ID", ref id, 128);
+        changed |= ImGui.InputText("Client secret", ref secret, 128, ImGuiInputTextFlags.Password);
+        if (changed)
+        {
+            this.config.FFLogsClientId = id.Trim();
+            this.config.FFLogsClientSecret = secret.Trim();
+            this.config.Save();
+            this.scores.CredentialsChanged();
+        }
+
+        ImGui.BeginDisabled(this.testing || !this.scores.HasCredentials);
+        if (ImGui.Button("Test connection"))
+        {
+            this.testing = true;
+            this.testStatus = "Testing…";
+            Task.Run(async () =>
+            {
+                this.testStatus = await this.scores.TestConnectionAsync().ConfigureAwait(false);
+                this.testing = false;
+            });
+        }
+
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        if (ImGui.Button("Clear cache"))
+            this.scores.ClearCache();
+        if (this.testStatus.Length > 0)
+            ImGui.TextWrapped(this.testStatus);
+        ImGui.TextDisabled("The secret is saved in plain text in the Dalamud plugin config folder.");
+    }
+
+    private void DrawDisplay()
+    {
+        var mode = (int)this.config.Mode;
+        if (ImGui.Combo("Score", ref mode, ModeNames, ModeNames.Length))
+        {
+            this.config.Mode = (ScoreMode)mode;
+            this.config.Save();
+        }
+
+        var metric = (int)this.config.Metric;
+        if (ImGui.Combo("Metric", ref metric, MetricNames, MetricNames.Length))
+        {
+            this.config.Metric = (RankMetric)metric;
+            this.config.Save();
+        }
+
+        var side = (int)this.config.Side;
+        if (ImGui.Combo("Position", ref side, SideNames, SideNames.Length))
+        {
+            this.config.Side = (BadgeSide)side;
+            this.config.Save();
+        }
+
+        var scale = this.config.BadgeScale;
+        if (ImGui.SliderFloat("Size", ref scale, 0.5f, 2.5f, "%.2fx", ImGuiSliderFlags.None))
+        {
+            this.config.BadgeScale = scale;
+            this.config.Save();
+        }
+
+        var ox = this.config.OffsetX;
+        if (ImGui.SliderFloat("Offset X", ref ox, -200f, 400f, "%.0f px", ImGuiSliderFlags.None))
+        {
+            this.config.OffsetX = ox;
+            this.config.Save();
+        }
+
+        var oy = this.config.OffsetY;
+        if (ImGui.SliderFloat("Offset Y", ref oy, -40f, 40f, "%.0f px", ImGuiSliderFlags.None))
+        {
+            this.config.OffsetY = oy;
+            this.config.Save();
+        }
+
+        this.Toggle("Show the number", () => this.config.ShowNumber, v => this.config.ShowNumber = v);
+        this.Toggle("Show the kill count", () => this.config.ShowKillCount, v => this.config.ShowKillCount = v);
+        this.Toggle("Show my own score", () => this.config.ShowSelf, v => this.config.ShowSelf = v);
+        this.Toggle("Preview everywhere (not only in high-end duties)", () => this.config.PreviewEverywhere, v => this.config.PreviewEverywhere = v);
+
+        var minutes = this.config.CacheMinutes;
+        if (ImGui.SliderInt("Cache (minutes)", ref minutes, 1, 240, "%d", ImGuiSliderFlags.None))
+        {
+            this.config.CacheMinutes = minutes;
+            this.config.Save();
+        }
+
+        ImGui.Spacing();
+        ImGui.TextDisabled("Pips:");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Gray, "1 gray");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Green, "2 green");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Blue, "3 blue");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Purple, "4 purple");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Orange, "5 orange");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Pink, "pink");
+        ImGui.SameLine();
+        ImGui.TextColored(ParseColors.Gold, "gold");
+    }
+
+    private void DrawDuty()
+    {
+        ImGui.Text($"Territory: {this.duty.TerritoryId}");
+        ImGui.Text($"Duty: {(this.duty.DutyName.Length > 0 ? this.duty.DutyName : "(none)")}");
+        ImGui.Text($"High-end duty: {(this.duty.IsHighEndDuty ? "yes" : "no")}");
+        ImGui.Text(this.duty.Encounter is { } e
+            ? $"FFLogs encounter: {e.Name} ({e.ZoneName}), matched by {this.duty.MatchSource}"
+            : "FFLogs encounter: not matched (the badges show the latest tier average)");
+
+        if (this.scores.ZoneError != null)
+            ImGui.TextColored(ParseColors.Error, $"Zone list: {this.scores.ZoneError}");
+
+        if (this.duty.TerritoryId == 0 || this.scores.Zones.Count == 0)
+            return;
+
+        var encounters = this.duty.AllEncounters()
+            .OrderBy(x => x.ZoneFrozen)
+            .ThenByDescending(x => x.ZoneId)
+            .ToList();
+        this.config.EncounterOverrides.TryGetValue(this.duty.TerritoryId, out var current);
+        var preview = current == 0 ? "Automatic" : encounters.FirstOrDefault(x => x.Id == current)?.Name ?? $"#{current}";
+
+        if (ImGui.BeginCombo("Override for this duty", preview))
+        {
+            if (ImGui.Selectable("Automatic", current == 0))
+            {
+                this.config.EncounterOverrides.Remove(this.duty.TerritoryId);
+                this.config.Save();
+            }
+
+            foreach (var enc in encounters)
+            {
+                if (ImGui.Selectable($"{enc.Name}  ·  {enc.ZoneName}##{enc.Id}", enc.Id == current))
+                {
+                    this.config.EncounterOverrides[this.duty.TerritoryId] = enc.Id;
+                    this.config.Save();
+                }
+            }
+
+            ImGui.EndCombo();
+        }
+    }
+
+    private void Toggle(string label, Func<bool> get, Action<bool> set)
+    {
+        var v = get();
+        if (ImGui.Checkbox(label, ref v))
+        {
+            set(v);
+            this.config.Save();
+        }
+    }
+}
