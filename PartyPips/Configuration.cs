@@ -51,5 +51,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Manual duty mapping: TerritoryType row id to FFLogs encounter id.</summary>
     public Dictionary<uint, int> EncounterOverrides { get; set; } = new();
 
+    /// <summary>Fights found by the boss scan, saved so the next visit knows the fight at once.</summary>
+    public Dictionary<uint, int> LearnedEncounters { get; set; } = new();
+
+    /// <summary>FFLogs encounter to show in preview mode, outside a duty. 0 means none.</summary>
+    public int PreviewEncounterId { get; set; }
+
     public void Save() => Services.PluginInterface.SavePluginConfig(this);
 }

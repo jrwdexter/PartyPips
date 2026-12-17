@@ -40,12 +40,15 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 ## Badge
 
 - 5 pips. Filled pips and color follow the FFLogs tiers: gray 1, green 2, blue 3, purple 4, orange 5, pink and gold 5 with a glow.
-- The number is the best or median parse (setting), for the current encounter. If the encounter is not matched, it is the tier average.
+- The number is the best or median parse (setting) for the active trial only. There is no tier average.
+- Until the fight is identified, the badge shows the loading animation. If it is not identified after 30 seconds, the badge shows `?`: pick the fight in `/pips` → Current duty.
 - Wave pips and a spinner: loading. `—`: no kills. `hid`: hidden logs. `?`: not found. `!`: error (hover for the message).
-- Hover: details per encounter. Left-click: open the FFLogs page. Right-click: fetch again.
+- Hover: best, median, kills and best job for the active trial. Left-click: open the FFLogs page. Right-click: fetch again.
 
 ## Duty to encounter matching
 
 1. A manual override for this duty (settings → Current duty).
 2. The duty name (works for ultimates).
-3. A boss name in the object table (works for most savage and extreme fights).
+3. A boss name in the object table (works for most savage and extreme fights). The plugin saves this match, so the next visit to the duty knows the fight at once.
+
+In preview mode, pick a "Preview fight" in `/pips` → Display.

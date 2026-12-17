@@ -36,8 +36,23 @@ public sealed class DutyDetector
     public EncounterInfo? Encounter { get; private set; }
     public string MatchSource { get; private set; } = "none";
 
-    /// <summary>The FFLogs zone to query. Null means the FFLogs default (latest raid tier).</summary>
-    public int? ZoneId => this.Encounter?.ZoneId;
+    public DateTime EnteredAtUtc { get; private set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// The trial whose scores the badges show: the identified fight in a high-end duty,
+    /// or the chosen preview fight in preview mode. Null when there is no active trial.
+    /// </summary>
+    public EncounterInfo? ActiveEncounter =>
+        this.IsHighEndDuty ? this.Encounter
+        : this.config.PreviewEverywhere && this.config.PreviewEncounterId != 0
+            ? this.AllEncounters().FirstOrDefault(e => e.Id == this.config.PreviewEncounterId)
+            : null;
+
+    /// <summary>True while the plugin can still expect to identify the fight by itself.</summary>
+    public bool IsIdentifying =>
+        this.IsHighEndDuty && this.Encounter == null &&
+        ((this.scores.HasCredentials && this.scores.Zones.Count == 0 && this.scores.ZoneError == null) ||
+         DateTime.UtcNow - this.EnteredAtUtc < TimeSpan.FromSeconds(30));
 
     public void Update()
     {
@@ -48,33 +63,24 @@ public sealed class DutyDetector
             this.OnTerritoryChanged(territory);
         }
 
-        if (!this.IsHighEndDuty)
+        if (this.IsHighEndDuty || this.config.PreviewEverywhere)
+            this.scores.EnsureZones();
+
+        if (!this.IsHighEndDuty || this.scores.Zones.Count == 0)
             return;
 
-        this.scores.EnsureZones();
-
-        if (this.config.EncounterOverrides.TryGetValue(this.TerritoryId, out var forcedId))
-        {
-            if (this.Encounter?.Id != forcedId || this.MatchSource != "manual")
-            {
-                var forced = this.AllEncounters().FirstOrDefault(e => e.Id == forcedId);
-                if (forced != null)
-                {
-                    this.Encounter = forced;
-                    this.MatchSource = "manual";
-                }
-            }
-
+        if (this.TrySaved(this.config.EncounterOverrides, "manual") || this.TrySaved(this.config.LearnedEncounters, "remembered"))
             return;
-        }
 
-        if (this.MatchSource == "manual")
+        if (this.MatchSource is "manual" or "remembered")
         {
+            // The saved match was removed in the settings: identify the fight again.
             this.Encounter = null;
             this.MatchSource = "none";
+            this.EnteredAtUtc = DateTime.UtcNow;
         }
 
-        if (this.Encounter != null || this.scores.Zones.Count == 0)
+        if (this.Encounter != null)
             return;
 
         this.Encounter = this.MatchByDutyName();
@@ -85,19 +91,43 @@ public sealed class DutyDetector
         }
 
         // Savage and extreme duty names do not match the FFLogs encounter (the boss name),
-        // so look for the boss in the object table. Do it at most once a second.
+        // and the game data does not link a duty to its boss. So look for the boss in the
+        // object table, at most once a second, and remember the result for this duty.
         if (DateTime.UtcNow >= this.nextBossScan)
         {
             this.nextBossScan = DateTime.UtcNow.AddSeconds(1);
             this.Encounter = this.MatchByBoss();
             if (this.Encounter != null)
+            {
                 this.MatchSource = "boss name";
+                this.config.LearnedEncounters[this.TerritoryId] = this.Encounter.Id;
+                this.config.Save();
+            }
         }
+    }
+
+    private bool TrySaved(Dictionary<uint, int> map, string source)
+    {
+        if (!map.TryGetValue(this.TerritoryId, out var id))
+            return false;
+
+        if (this.Encounter?.Id != id || this.MatchSource != source)
+        {
+            var enc = this.AllEncounters().FirstOrDefault(e => e.Id == id);
+            if (enc == null)
+                return false;
+            this.Encounter = enc;
+            this.MatchSource = source;
+        }
+
+        return true;
     }
 
     private void OnTerritoryChanged(uint territory)
     {
         this.TerritoryId = territory;
+        this.EnteredAtUtc = DateTime.UtcNow;
+        this.nextBossScan = DateTime.MinValue;
         this.Encounter = null;
         this.MatchSource = "none";
         this.IsHighEndDuty = false;

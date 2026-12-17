@@ -137,6 +137,14 @@ public sealed class ConfigWindow : Window
         this.Toggle("Show the kill count", () => this.config.ShowKillCount, v => this.config.ShowKillCount = v);
         this.Toggle("Show my own score", () => this.config.ShowSelf, v => this.config.ShowSelf = v);
         this.Toggle("Preview everywhere (not only in high-end duties)", () => this.config.PreviewEverywhere, v => this.config.PreviewEverywhere = v);
+        if (this.config.PreviewEverywhere)
+        {
+            this.EncounterCombo("Preview fight", this.config.PreviewEncounterId, "None", id =>
+            {
+                this.config.PreviewEncounterId = id;
+                this.config.Save();
+            });
+        }
 
         var minutes = this.config.CacheMinutes;
         if (ImGui.SliderInt("Cache (minutes)", ref minutes, 1, 240, "%d", ImGuiSliderFlags.None))
@@ -168,42 +176,62 @@ public sealed class ConfigWindow : Window
         ImGui.Text($"Territory: {this.duty.TerritoryId}");
         ImGui.Text($"Duty: {(this.duty.DutyName.Length > 0 ? this.duty.DutyName : "(none)")}");
         ImGui.Text($"High-end duty: {(this.duty.IsHighEndDuty ? "yes" : "no")}");
-        ImGui.Text(this.duty.Encounter is { } e
-            ? $"FFLogs encounter: {e.Name} ({e.ZoneName}), matched by {this.duty.MatchSource}"
-            : "FFLogs encounter: not matched (the badges show the latest tier average)");
+        if (this.duty.IsHighEndDuty)
+        {
+            ImGui.Text(this.duty.Encounter is { } e
+                ? $"FFLogs fight: {e.Name} ({e.ZoneName}), matched by {this.duty.MatchSource}"
+                : this.duty.IsIdentifying ? "FFLogs fight: identifying…" : "FFLogs fight: not identified. Pick it below.");
+        }
 
         if (this.scores.ZoneError != null)
             ImGui.TextColored(ParseColors.Error, $"Zone list: {this.scores.ZoneError}");
 
-        if (this.duty.TerritoryId == 0 || this.scores.Zones.Count == 0)
+        if (!this.duty.IsHighEndDuty)
             return;
+
+        this.config.EncounterOverrides.TryGetValue(this.duty.TerritoryId, out var current);
+        this.EncounterCombo("Fight for this duty", current, "Automatic", id =>
+        {
+            if (id == 0)
+            {
+                // Automatic: forget both the manual choice and the remembered match, and detect again.
+                this.config.EncounterOverrides.Remove(this.duty.TerritoryId);
+                this.config.LearnedEncounters.Remove(this.duty.TerritoryId);
+            }
+            else
+            {
+                this.config.EncounterOverrides[this.duty.TerritoryId] = id;
+            }
+
+            this.config.Save();
+        });
+    }
+
+    private void EncounterCombo(string label, int current, string noneLabel, Action<int> onSelect)
+    {
+        if (this.scores.Zones.Count == 0)
+        {
+            ImGui.TextDisabled($"{label}: the FFLogs fight list is not loaded yet.");
+            return;
+        }
 
         var encounters = this.duty.AllEncounters()
             .OrderBy(x => x.ZoneFrozen)
             .ThenByDescending(x => x.ZoneId)
             .ToList();
-        this.config.EncounterOverrides.TryGetValue(this.duty.TerritoryId, out var current);
-        var preview = current == 0 ? "Automatic" : encounters.FirstOrDefault(x => x.Id == current)?.Name ?? $"#{current}";
+        var preview = current == 0 ? noneLabel : encounters.FirstOrDefault(x => x.Id == current)?.Name ?? $"#{current}";
+        if (!ImGui.BeginCombo(label, preview))
+            return;
 
-        if (ImGui.BeginCombo("Override for this duty", preview))
+        if (ImGui.Selectable(noneLabel, current == 0))
+            onSelect(0);
+        foreach (var enc in encounters)
         {
-            if (ImGui.Selectable("Automatic", current == 0))
-            {
-                this.config.EncounterOverrides.Remove(this.duty.TerritoryId);
-                this.config.Save();
-            }
-
-            foreach (var enc in encounters)
-            {
-                if (ImGui.Selectable($"{enc.Name}  ·  {enc.ZoneName}##{enc.Id}", enc.Id == current))
-                {
-                    this.config.EncounterOverrides[this.duty.TerritoryId] = enc.Id;
-                    this.config.Save();
-                }
-            }
-
-            ImGui.EndCombo();
+            if (ImGui.Selectable($"{enc.Name}  ·  {enc.ZoneName}##{label}{enc.Id}", enc.Id == current))
+                onSelect(enc.Id);
         }
+
+        ImGui.EndCombo();
     }
 
     private void Toggle(string label, Func<bool> get, Action<bool> set)

@@ -114,13 +114,37 @@ public sealed class PartyOverlay
 
     private void DrawRow(ImDrawListPtr dl, PartyRow row, Vector2 pos, Vector2 size, double time)
     {
+        var enc = this.duty.ActiveEncounter;
         PlayerScores data;
-        if (row.Character == null)
+        BadgeView view;
+        if (!this.scores.HasCredentials)
+        {
+            data = new PlayerScores { State = LoadState.NoCredentials, Message = "Set your FFLogs API client in /pips." };
+            view = new BadgeView(LoadState.NoCredentials, null, 0, "!");
+        }
+        else if (enc == null)
+        {
+            // Scores are per trial: with no identified trial there is nothing to show yet.
+            var identifying = this.duty.IsIdentifying;
+            data = new PlayerScores
+            {
+                State = identifying ? LoadState.Loading : LoadState.NotFound,
+                Message = identifying ? "Identifying the fight…"
+                    : this.duty.IsHighEndDuty ? "Fight not identified. Pick it in /pips → Current duty."
+                    : "Pick a preview fight in /pips → Display.",
+            };
+            view = identifying ? new BadgeView(LoadState.Loading, null, 0, string.Empty) : new BadgeView(LoadState.NotFound, null, 0, "?");
+        }
+        else if (row.Character == null)
+        {
             data = new PlayerScores { State = LoadState.NotFound, Message = "Could not read this member's home world." };
+            view = new BadgeView(LoadState.NotFound, null, 0, "?");
+        }
         else
-            data = this.scores.Get(row.Character, this.duty.ZoneId);
-
-        var view = this.ToView(data);
+        {
+            data = this.scores.Get(row.Character, enc.ZoneId);
+            view = this.ToView(data, enc);
+        }
 
         var key = $"{row.Name}@{row.WorldId}";
         float fade = 1f;
@@ -157,39 +181,29 @@ public sealed class PartyOverlay
         }
 
         if (hovered)
-            this.DrawTooltip(row, data, view);
+            this.DrawTooltip(row, data, enc);
     }
 
-    private BadgeView ToView(PlayerScores data)
+    private BadgeView ToView(PlayerScores data, EncounterInfo enc)
     {
         switch (data.State)
         {
             case LoadState.Loading: return new BadgeView(LoadState.Loading, null, 0, string.Empty);
-            case LoadState.NoLogs: return new BadgeView(LoadState.NoLogs, null, 0, "—");
             case LoadState.Hidden: return new BadgeView(LoadState.Hidden, null, 0, "hid");
             case LoadState.NotFound: return new BadgeView(LoadState.NotFound, null, 0, "?");
             case LoadState.Error:
             case LoadState.NoCredentials: return new BadgeView(data.State, null, 0, "!");
         }
 
-        var best = this.config.Mode == ScoreMode.Best;
-        if (this.duty.Encounter is { } enc)
-        {
-            var e = data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
-            var value = best ? e?.Best : e?.Median;
-            if (e == null || value == null)
-                return new BadgeView(LoadState.NoLogs, null, e?.Kills ?? 0, "—");
-            return new BadgeView(LoadState.Ready, value, e.Kills, Math.Floor(value.Value).ToString("0"));
-        }
-
-        // No encounter is known yet: use the tier average.
-        var avg = best ? data.ZoneBestAverage : data.ZoneMedianAverage;
-        if (avg == null)
-            return new BadgeView(LoadState.NoLogs, null, 0, "—");
-        return new BadgeView(LoadState.Ready, avg, data.Encounters.Sum(x => x.Kills), Math.Floor(avg.Value).ToString("0"));
+        // Only the active trial counts, never a tier average.
+        var e = data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
+        var value = this.config.Mode == ScoreMode.Best ? e?.Best : e?.Median;
+        if (e == null || value == null)
+            return new BadgeView(LoadState.NoLogs, null, e?.Kills ?? 0, "—");
+        return new BadgeView(LoadState.Ready, value, e.Kills, Math.Floor(value.Value).ToString("0"));
     }
 
-    private void DrawTooltip(PartyRow row, PlayerScores data, BadgeView view)
+    private void DrawTooltip(PartyRow row, PlayerScores data, EncounterInfo? enc)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * ImGuiHelpers.GlobalScale);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8f * ImGuiHelpers.GlobalScale);
@@ -212,22 +226,19 @@ public sealed class PartyOverlay
             }
 
             ImGui.Separator();
-            var metric = this.config.Metric.ToString().ToUpperInvariant().Replace("DPS", "DPS");
-            if (this.duty.Encounter is { } enc)
-                ImGui.TextDisabled($"{enc.Name} · {enc.ZoneName} · {metric}");
-            else if (this.duty.IsHighEndDuty)
-                ImGui.TextDisabled($"{this.duty.DutyName} · encounter not matched, showing tier average · {metric}");
-            else
-                ImGui.TextDisabled($"Preview · latest tier average · {metric}");
+            var metric = this.config.Metric.ToString().ToUpperInvariant();
+            ImGui.TextDisabled(enc != null
+                ? $"{enc.Name} · {metric}" + (this.duty.IsHighEndDuty ? string.Empty : " · preview")
+                : (this.duty.IsHighEndDuty ? this.duty.DutyName : "Preview"));
 
             switch (data.State)
             {
                 case LoadState.Loading:
-                    ImGui.Text("Loading from FFLogs…");
+                    ImGui.Text(data.Message ?? "Loading from FFLogs…");
                     break;
                 case LoadState.Ready:
                 case LoadState.NoLogs:
-                    this.DrawScoreDetails(data);
+                    this.DrawTrialDetails(data, enc);
                     break;
                 case LoadState.Hidden:
                     ImGui.Text("This character's logs are hidden on FFLogs.");
@@ -240,8 +251,11 @@ public sealed class PartyOverlay
                     break;
             }
 
-            ImGui.Spacing();
-            ImGui.TextDisabled("Left-click: open FFLogs  ·  Right-click: refresh");
+            if (row.Character != null)
+            {
+                ImGui.Spacing();
+                ImGui.TextDisabled("Left-click: open FFLogs  ·  Right-click: refresh");
+            }
         }
         finally
         {
@@ -250,41 +264,18 @@ public sealed class PartyOverlay
         }
     }
 
-    private void DrawScoreDetails(PlayerScores data)
+    private void DrawTrialDetails(PlayerScores data, EncounterInfo? enc)
     {
-        if (this.duty.Encounter is { } enc)
+        var e = enc == null ? null : data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
+        if (e == null || (e.Kills == 0 && e.Best == null))
         {
-            var e = data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
-            if (e == null || (e.Kills == 0 && e.Best == null))
-            {
-                ImGui.Text("No kills logged for this encounter.");
-            }
-            else
-            {
-                ScoreLine("Best", e.Best);
-                ScoreLine("Median", e.Median);
-                ImGui.Text($"Kills: {e.Kills}" + (e.Spec != null ? $"   ·   Best job: {e.Spec}" : string.Empty));
-            }
-        }
-
-        if (data.Encounters.Count == 0)
+            ImGui.Text("No kills logged for this trial.");
             return;
-
-        ImGui.Spacing();
-        ImGui.TextDisabled($"Tier average: best {Fmt(data.ZoneBestAverage)}  ·  median {Fmt(data.ZoneMedianAverage)}");
-        foreach (var e in data.Encounters)
-        {
-            var v = this.config.Mode == ScoreMode.Best ? e.Best : e.Median;
-            var col = v is { } x ? ParseColors.For(x) : ParseColors.Muted;
-            ImGui.TextColored(col, "●");
-            ImGui.SameLine();
-            var mark = this.duty.Encounter?.Id == e.EncounterId ? "▶ " : string.Empty;
-            ImGui.Text($"{mark}{e.Name}");
-            ImGui.SameLine();
-            ImGui.TextColored(col, v is { } y ? Math.Floor(y).ToString("0") : "—");
-            ImGui.SameLine();
-            ImGui.TextDisabled($"({e.Kills} kills)");
         }
+
+        ScoreLine("Best", e.Best);
+        ScoreLine("Median", e.Median);
+        ImGui.Text($"Kills: {e.Kills}" + (e.Spec != null ? $"   ·   Best job: {e.Spec}" : string.Empty));
     }
 
     private static void ScoreLine(string label, double? value)
@@ -296,6 +287,4 @@ public sealed class PartyOverlay
         else
             ImGui.TextDisabled("—");
     }
-
-    private static string Fmt(double? v) => v is { } x ? x.ToString("0.0") : "—";
 }
