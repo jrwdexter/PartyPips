@@ -182,6 +182,14 @@ public sealed class DutyArt
                 result[e.Id] = new DutyMatch(hits[0], "boss in duty text");
         }
 
+        // 3b. Old unreals have no duty of their own: the game keeps only the current unreal.
+        //     Use the original extreme fight, found by the boss name in its text or its duty name.
+        foreach (var e in fights.Where(e => e.Category == DutyCategory.Unreal && !result.ContainsKey(e.Id)))
+        {
+            if (OriginalExtreme(e.Name, duties) is { } original)
+                result[e.Id] = new DutyMatch(original, "original extreme");
+        }
+
         // 4. Release order: inside one expansion and type, fights and duties come in the same order.
         //    Known matches are anchors; between two anchors, equal counts pair up one to one.
         foreach (var category in new[] { DutyCategory.Savage, DutyCategory.Extreme })
@@ -255,6 +263,34 @@ public sealed class DutyArt
                     result.TryAdd(e.Id, result[first.Id]);
             }
         }
+    }
+
+    /// <summary>The one extreme duty that names this boss: the full name first, then its last and first word.</summary>
+    private static GameDuty? OriginalExtreme(string boss, IReadOnlyList<GameDuty> duties)
+    {
+        var extremes = duties.Where(d => d.Category == DutyCategory.Extreme).ToList();
+        var words = Words(boss).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var tries = new List<string> { Words(boss) };
+        if (words.Length > 1)
+        {
+            tries.Add($" {words[^1]} ");
+            tries.Add($" {words[0]} ");
+        }
+
+        foreach (var w in tries.Where(t => t.Trim().Length >= 4 && t.Trim() != "the"))
+        {
+            foreach (var hits in new[]
+                     {
+                         extremes.Where(d => d.Description.Contains(w, StringComparison.Ordinal)).ToList(),
+                         extremes.Where(d => Words(d.Name).Contains(w, StringComparison.Ordinal)).ToList(),
+                     })
+            {
+                if (hits.Count == 1)
+                    return hits[0];
+            }
+        }
+
+        return null;
     }
 
     private static GameDuty? Hosted(string zoneName, IReadOnlyList<GameDuty> duties)

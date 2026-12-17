@@ -211,6 +211,11 @@ public sealed class DutyDetector
         if (name.EndsWith("(savage)"))
             return true; // Includes criterion savage and Delubrum Reginae (Savage).
 
+        // Criterion dungeons ("Another Merchant's Tale" in Dawntrail has no "(Savage)" in its name).
+        const uint VariantAndCriterion = 30;
+        if (type == VariantAndCriterion && name.StartsWith("another "))
+            return true;
+
         if (type != Trials && type != Raids)
             return false;
 
