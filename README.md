@@ -43,7 +43,8 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 - The number is the best or median parse (setting) for the active trial only. There is no tier average.
 - Until the fight is identified, the badge shows the loading animation. If it is not identified after 30 seconds, the badge shows `?`: pick the fight in `/pips` → Current duty.
 - Wave pips and a spinner: loading. `—`: no kills. `hid`: hidden logs. `?`: not found. `!`: error (hover for the message).
-- Hover: best, median, kills and best job for the active trial. Left-click: open the FFLogs page. Right-click: fetch again.
+- Hover: best, median, kills and best job for the active trial.
+- Click: open the player's FFLogs or Tomestone page (setting: "Click opens"). Shift-click opens the other site. Right-click: fetch again.
 
 ## Duty to encounter matching
 
@@ -52,3 +53,7 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 3. A boss name in the object table (works for most savage and extreme fights). The plugin saves this match, so the next visit to the duty knows the fight at once.
 
 In preview mode, pick a "Preview fight" in `/pips` → Display.
+
+## Fight lists
+
+The fight pickers have three selectors: Expansion, Type (Savage, Extreme, Ultimate, Unreal, Criterion, Field Op, Other) and Fight. They list end-game content only: dungeons, normal raids, normal trials, alliance raids and variant dungeons are left out.

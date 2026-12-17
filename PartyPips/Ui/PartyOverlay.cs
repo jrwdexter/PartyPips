@@ -166,9 +166,16 @@ public sealed class PartyOverlay
         if (row.Character != null)
         {
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
-                Util.OpenLink(row.Character.ProfileUrl);
+            {
+                var target = this.config.ClickOpens;
+                if (ImGui.GetIO().KeyShift)
+                    target = target == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
+                Util.OpenLink(LinkFor(row.Character, data, target));
+            }
             else if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            {
                 this.scores.Invalidate(row.Character);
+            }
         }
 
         Badge.Draw(dl, pos, size.Y, this.config.ShowNumber, view, fade, time, hovered);
@@ -182,6 +189,19 @@ public sealed class PartyOverlay
 
         if (hovered)
             this.DrawTooltip(row, data, enc);
+    }
+
+    /// <summary>
+    /// The profile link for a click. The Tomestone link needs the Lodestone ID from FFLogs;
+    /// without it (not loaded yet, or not on FFLogs) the FFLogs page opens instead.
+    /// </summary>
+    private static string LinkFor(CharacterRef c, PlayerScores data, ClickTarget target) =>
+        target == ClickTarget.Tomestone && data.LodestoneId is { } id ? c.TomestoneUrl(id) : c.FFLogsUrl;
+
+    private static string ClickHint(ClickTarget main)
+    {
+        var other = main == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
+        return $"Click: open {main}  ·  Shift-click: {other}  ·  Right-click: refresh";
     }
 
     private BadgeView ToView(PlayerScores data, EncounterInfo enc)
@@ -254,7 +274,9 @@ public sealed class PartyOverlay
             if (row.Character != null)
             {
                 ImGui.Spacing();
-                ImGui.TextDisabled("Left-click: open FFLogs  ·  Right-click: refresh");
+                ImGui.TextDisabled(ClickHint(this.config.ClickOpens));
+                if (data.LodestoneId == null && data.State is not LoadState.Loading)
+                    ImGui.TextDisabled("No Lodestone ID from FFLogs: Tomestone links open FFLogs.");
             }
         }
         finally

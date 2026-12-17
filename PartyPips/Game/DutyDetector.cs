@@ -186,7 +186,9 @@ public sealed class DutyDetector
                HighEndTags.Any(name.EndsWith);
     }
 
-    public IEnumerable<EncounterInfo> AllEncounters() => this.scores.Zones.SelectMany(z => z.Encounters);
+    /// <summary>End-game encounters only (no dungeons or standard content).</summary>
+    public IEnumerable<EncounterInfo> AllEncounters() =>
+        this.scores.Zones.Where(z => z.Category != DutyCategory.Excluded).SelectMany(z => z.Encounters);
 
     private EncounterInfo? MatchByDutyName()
     {
@@ -201,7 +203,7 @@ public sealed class DutyDetector
 
         // A zone with the duty's name and one encounter (for example an ultimate zone).
         var zone = this.scores.Zones
-            .Where(z => Normalize(z.Name) == duty && z.Encounters.Count == 1)
+            .Where(z => z.Category != DutyCategory.Excluded && Normalize(z.Name) == duty && z.Encounters.Count == 1)
             .OrderBy(z => z.Frozen)
             .FirstOrDefault();
         return zone?.Encounters[0];

@@ -17,6 +17,12 @@ public enum RankMetric
     ndps,
 }
 
+public enum ClickTarget
+{
+    FFLogs,
+    Tomestone,
+}
+
 public enum BadgeSide
 {
     Right,
@@ -34,6 +40,9 @@ public sealed class Configuration : IPluginConfiguration
 
     public ScoreMode Mode { get; set; } = ScoreMode.Best;
     public RankMetric Metric { get; set; } = RankMetric.rdps;
+
+    /// <summary>What a left-click on a badge opens. Shift + left-click opens the other site.</summary>
+    public ClickTarget ClickOpens { get; set; } = ClickTarget.FFLogs;
 
     public bool ShowNumber { get; set; } = true;
     public bool ShowKillCount { get; set; } = false;

@@ -20,9 +20,12 @@ public sealed class ScoreService : IDisposable
     private Task? zoneTask;
     private DateTime zoneRetryUtc = DateTime.MinValue;
 
-    public ScoreService(Configuration config)
+    private readonly ISet<string> ultimateNames;
+
+    public ScoreService(Configuration config, ISet<string> ultimateNames)
     {
         this.config = config;
+        this.ultimateNames = ultimateNames;
         this.client = new FFLogsClient(() => (config.FFLogsClientId, config.FFLogsClientSecret));
     }
 
@@ -42,7 +45,7 @@ public sealed class ScoreService : IDisposable
         {
             try
             {
-                this.Zones = await this.client.GetZonesAsync(this.cts.Token).ConfigureAwait(false);
+                this.Zones = DutyCatalog.Classify(await this.client.GetZonesAsync(this.cts.Token).ConfigureAwait(false), this.ultimateNames);
                 this.ZoneError = null;
                 Services.Log.Debug($"Loaded {this.Zones.Count} FFLogs zones.");
             }
@@ -76,9 +79,10 @@ public sealed class ScoreService : IDisposable
         this.CredentialsChanged();
         try
         {
-            var zones = await this.client.GetZonesAsync(this.cts.Token).ConfigureAwait(false);
+            var zones = DutyCatalog.Classify(await this.client.GetZonesAsync(this.cts.Token).ConfigureAwait(false), this.ultimateNames);
             this.Zones = zones;
-            return $"Connected. {zones.Count} zones loaded.";
+            var endGame = zones.Count(z => z.Category != DutyCategory.Excluded);
+            return $"Connected. {zones.Count} FFLogs zones loaded, {endGame} of them end-game.";
         }
         catch (Exception ex)
         {

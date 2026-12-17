@@ -109,8 +109,21 @@ public sealed class FFLogsClient : IDisposable
 
     public async Task<IReadOnlyList<ZoneInfo>> GetZonesAsync(CancellationToken ct)
     {
-        const string q = "query { worldData { zones { id name frozen encounters { id name } } } }";
-        var data = await this.QueryAsync(q, null, ct).ConfigureAwait(false);
+        const string full = "query { worldData { zones { id name frozen expansion { id name } difficulties { id name } encounters { id name } } } }";
+        const string basic = "query { worldData { zones { id name frozen encounters { id name } } } }";
+
+        JsonNode data;
+        try
+        {
+            data = await this.QueryAsync(full, null, ct).ConfigureAwait(false);
+        }
+        catch (FFLogsException ex)
+        {
+            // Older or changed schema: load without expansion and difficulty data.
+            Services.Log.Warning($"FFLogs zone query with expansions failed ({ex.Message}). Using the basic query.");
+            data = await this.QueryAsync(basic, null, ct).ConfigureAwait(false);
+        }
+
         var list = new List<ZoneInfo>();
         if (data["worldData"]?["zones"] is not JsonArray zones)
             return list;
@@ -131,14 +144,47 @@ public sealed class FFLogsClient : IDisposable
                 }
             }
 
-            list.Add(new ZoneInfo(zid, zname, frozen, encs));
+            List<int>? difficulties = null;
+            if (z["difficulties"] is JsonArray da)
+            {
+                difficulties = new List<int>();
+                foreach (var d in da)
+                {
+                    if (d?["id"] != null)
+                        difficulties.Add(d["id"]!.GetValue<int>());
+                }
+            }
+
+            list.Add(new ZoneInfo(zid, zname, frozen, encs)
+            {
+                ExpansionId = z["expansion"]?["id"]?.GetValue<int>() ?? 0,
+                Expansion = z["expansion"]?["name"]?.GetValue<string>() ?? "Unknown",
+                Difficulties = difficulties,
+            });
         }
 
         return list;
     }
 
     /// <summary>Gets a character's zone rankings. A null zone means the FFLogs default (the latest raid tier).</summary>
+    private bool lodestoneFieldWorks = true;
+
     public async Task<PlayerScores> GetCharacterAsync(CharacterRef c, int? zoneId, RankMetric metric, CancellationToken ct)
+    {
+        try
+        {
+            return await this.GetCharacterCoreAsync(c, zoneId, metric, this.lodestoneFieldWorks, ct).ConfigureAwait(false);
+        }
+        catch (FFLogsException ex) when (this.lodestoneFieldWorks && ex.Message.Contains("lodestone", StringComparison.OrdinalIgnoreCase))
+        {
+            // The schema does not have the field: stop asking for it. Tomestone links then fall back to FFLogs.
+            Services.Log.Warning($"FFLogs rejected lodestoneID ({ex.Message}). Tomestone links will open FFLogs.");
+            this.lodestoneFieldWorks = false;
+            return await this.GetCharacterCoreAsync(c, zoneId, metric, false, ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<PlayerScores> GetCharacterCoreAsync(CharacterRef c, int? zoneId, RankMetric metric, bool withLodestone, CancellationToken ct)
     {
         var zoneArg = zoneId.HasValue ? "zoneID: $zone, " : string.Empty;
         var zoneVar = zoneId.HasValue ? ", $zone: Int" : string.Empty;
@@ -147,6 +193,7 @@ public sealed class FFLogsClient : IDisposable
               characterData {
                 character(name: $name, serverSlug: $server, serverRegion: $region) {
                   id
+                  {{(withLodestone ? "lodestoneID" : string.Empty)}}
                   hidden
                   zoneRankings({{zoneArg}}metric: {{metric}})
                 }
@@ -162,16 +209,18 @@ public sealed class FFLogsClient : IDisposable
         if (ch == null)
             return new PlayerScores { State = LoadState.NotFound, Character = c, ZoneId = zoneId, Message = "No FFLogs character found." };
 
+        long? lodestoneId = Num(ch["lodestoneID"]) is { } lid && lid > 0 ? (long)lid : null;
+
         if (ch["hidden"]?.GetValue<bool>() == true)
-            return new PlayerScores { State = LoadState.Hidden, Character = c, ZoneId = zoneId, Message = "This character's logs are hidden." };
+            return new PlayerScores { State = LoadState.Hidden, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId, Message = "This character's logs are hidden." };
 
         var zr = ch["zoneRankings"];
         if (zr is JsonValue v && v.TryGetValue<string>(out var s))
             zr = JsonNode.Parse(s); // Some clients deliver the JSON scalar as a string.
         if (zr == null)
-            return new PlayerScores { State = LoadState.NoLogs, Character = c, ZoneId = zoneId };
+            return new PlayerScores { State = LoadState.NoLogs, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId };
         if (zr["error"] != null)
-            return new PlayerScores { State = LoadState.Error, Character = c, ZoneId = zoneId, Message = zr["error"]!.ToString() };
+            return new PlayerScores { State = LoadState.Error, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId, Message = zr["error"]!.ToString() };
 
         var encounters = new List<EncounterScore>();
         if (zr["rankings"] is JsonArray ranks)
@@ -196,6 +245,7 @@ public sealed class FFLogsClient : IDisposable
         {
             State = any ? LoadState.Ready : LoadState.NoLogs,
             Character = c,
+            LodestoneId = lodestoneId,
             ZoneId = (int?)Num(zr["zone"]) ?? zoneId,
             ZoneBestAverage = Num(zr["bestPerformanceAverage"]),
             ZoneMedianAverage = Num(zr["medianPerformanceAverage"]),

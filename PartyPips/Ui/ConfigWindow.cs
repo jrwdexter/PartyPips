@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Threading.Tasks;
@@ -14,12 +15,14 @@ public sealed class ConfigWindow : Window
 {
     private static readonly string[] ModeNames = { "Best parse", "Median parse" };
     private static readonly string[] MetricNames = { "rDPS", "aDPS", "nDPS" };
+    private static readonly string[] ClickNames = { "FFLogs", "Tomestone" };
     private static readonly string[] SideNames = { "Right of the party list", "Left of the party list" };
 
     private readonly Configuration config;
     private readonly ScoreService scores;
     private readonly DutyDetector duty;
     private readonly PartyOverlay overlay;
+    private readonly Dictionary<string, EncounterPicker> pickers = new();
     private string testStatus = string.Empty;
     private bool testing;
 
@@ -104,6 +107,16 @@ public sealed class ConfigWindow : Window
             this.config.Metric = (RankMetric)metric;
             this.config.Save();
         }
+
+        var click = (int)this.config.ClickOpens;
+        if (ImGui.Combo("Click opens", ref click, ClickNames, ClickNames.Length))
+        {
+            this.config.ClickOpens = (ClickTarget)click;
+            this.config.Save();
+        }
+
+        ImGui.SameLine();
+        ImGui.TextDisabled("(Shift-click opens the other)");
 
         var side = (int)this.config.Side;
         if (ImGui.Combo("Position", ref side, SideNames, SideNames.Length))
@@ -209,29 +222,115 @@ public sealed class ConfigWindow : Window
 
     private void EncounterCombo(string label, int current, string noneLabel, Action<int> onSelect)
     {
-        if (this.scores.Zones.Count == 0)
+        var all = this.duty.AllEncounters().ToList();
+        if (all.Count == 0)
         {
             ImGui.TextDisabled($"{label}: the FFLogs fight list is not loaded yet.");
             return;
         }
 
-        var encounters = this.duty.AllEncounters()
-            .OrderBy(x => x.ZoneFrozen)
-            .ThenByDescending(x => x.ZoneId)
-            .ToList();
-        var preview = current == 0 ? noneLabel : encounters.FirstOrDefault(x => x.Id == current)?.Name ?? $"#{current}";
-        if (!ImGui.BeginCombo(label, preview))
-            return;
+        if (!this.pickers.TryGetValue(label, out var picker))
+            this.pickers[label] = picker = new EncounterPicker(label);
+        if (picker.Draw(all, current, noneLabel, out var selected))
+            onSelect(selected);
+    }
 
-        if (ImGui.Selectable(noneLabel, current == 0))
-            onSelect(0);
-        foreach (var enc in encounters)
+    /// <summary>Three linked selectors: expansion, then duty type, then fight.</summary>
+    private sealed class EncounterPicker(string label)
+    {
+        private int expansionId = int.MinValue;
+        private DutyCategory type = DutyCategory.Excluded;
+        private int syncedTo = -1;
+
+        public bool Draw(List<EncounterInfo> all, int current, string noneLabel, out int selected)
         {
-            if (ImGui.Selectable($"{enc.Name}  ·  {enc.ZoneName}##{label}{enc.Id}", enc.Id == current))
-                onSelect(enc.Id);
-        }
+            selected = current;
 
-        ImGui.EndCombo();
+            // Follow the saved choice when it changes (also on first draw).
+            if (current != this.syncedTo)
+            {
+                this.syncedTo = current;
+                if (all.FirstOrDefault(e => e.Id == current) is { } cur)
+                {
+                    this.expansionId = cur.ExpansionId;
+                    this.type = cur.Category;
+                }
+            }
+
+            var expansions = all
+                .GroupBy(e => e.ExpansionId)
+                .OrderByDescending(g => g.Key)
+                .Select(g => (Id: g.Key, Name: g.First().Expansion))
+                .ToList();
+            if (!expansions.Any(x => x.Id == this.expansionId))
+                this.expansionId = expansions[0].Id;
+
+            ImGui.TextDisabled(label);
+            ImGui.Indent();
+
+            var expName = expansions.First(x => x.Id == this.expansionId).Name;
+            if (ImGui.BeginCombo($"Expansion##{label}", expName))
+            {
+                foreach (var x in expansions)
+                {
+                    if (ImGui.Selectable($"{x.Name}##{label}exp{x.Id}", x.Id == this.expansionId))
+                        this.expansionId = x.Id;
+                }
+
+                ImGui.EndCombo();
+            }
+
+            var types = DutyCatalog.PickerOrder
+                .Where(t => all.Any(e => e.ExpansionId == this.expansionId && e.Category == t))
+                .ToList();
+            if (!types.Contains(this.type))
+                this.type = types[0];
+
+            if (ImGui.BeginCombo($"Type##{label}", DutyCatalog.DisplayName(this.type)))
+            {
+                foreach (var t in types)
+                {
+                    if (ImGui.Selectable($"{DutyCatalog.DisplayName(t)}##{label}type{t}", t == this.type))
+                        this.type = t;
+                }
+
+                ImGui.EndCombo();
+            }
+
+            var fights = all
+                .Where(e => e.ExpansionId == this.expansionId && e.Category == this.type)
+                .OrderBy(e => e.ZoneFrozen)
+                .ThenByDescending(e => e.ZoneId)
+                .DistinctBy(e => e.Id)
+                .ToList();
+            var manyZones = fights.Select(e => e.ZoneId).Distinct().Count() > 1;
+            string Label(EncounterInfo e) => manyZones ? $"{e.Name}  ·  {e.ZoneName}" : e.Name;
+
+            var currentEnc = all.FirstOrDefault(e => e.Id == current);
+            var changed = false;
+            if (ImGui.BeginCombo($"Fight##{label}", currentEnc != null ? currentEnc.Name : noneLabel))
+            {
+                if (ImGui.Selectable($"{noneLabel}##{label}none", current == 0))
+                {
+                    selected = 0;
+                    changed = true;
+                }
+
+                foreach (var e in fights)
+                {
+                    if (ImGui.Selectable($"{Label(e)}##{label}fight{e.Id}", e.Id == current))
+                    {
+                        selected = e.Id;
+                        changed = true;
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
+
+            ImGui.Unindent();
+            return changed;
+        }
     }
 
     private void Toggle(string label, Func<bool> get, Action<bool> set)

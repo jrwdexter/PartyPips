@@ -1,7 +1,11 @@
+using System.Collections.Generic;
+using System.Linq;
+using Dalamud.Game;
 using Dalamud.Game.Command;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
+using Lumina.Excel.Sheets;
 using PartyPips.Data;
 using PartyPips.Game;
 using PartyPips.Ui;
@@ -24,7 +28,7 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.Create<Services>();
 
         this.config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
-        this.scores = new ScoreService(this.config);
+        this.scores = new ScoreService(this.config, UltimateDutyNames());
         this.duty = new DutyDetector(this.config, this.scores);
         this.overlay = new PartyOverlay(this.config, this.scores, this.duty);
         this.configWindow = new ConfigWindow(this.config, this.scores, this.duty, this.overlay);
@@ -39,6 +43,17 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.OpenConfigUi += this.configWindow.Toggle;
         pluginInterface.UiBuilder.OpenMainUi += this.configWindow.Toggle;
         Services.Framework.Update += this.OnFrameworkUpdate;
+    }
+
+    /// <summary>Normalized English names of all ultimate duties, used to classify FFLogs zones.</summary>
+    private static HashSet<string> UltimateDutyNames()
+    {
+        const uint UltimateRaids = 28;
+        return Services.DataManager.GetExcelSheet<ContentFinderCondition>(ClientLanguage.English)
+            .Where(c => c.ContentType.RowId == UltimateRaids)
+            .Select(c => DutyDetector.Normalize(c.Name.ExtractText()))
+            .Where(n => n.Length > 0)
+            .ToHashSet();
     }
 
     private void OnFrameworkUpdate(IFramework framework) => this.duty.Update();
