@@ -10,32 +10,42 @@ A personal Dalamud plugin (API 15). It shows each party member's FFLogs parse as
 2. Add this URL, tick "Enabled", then click Save:
    `https://raw.githubusercontent.com/jrwdexter/PartyPips/main/repo.json`
 3. Open `/xlplugins`, search for "Party Pips", and install it.
+4. Make an FFLogs API client at https://www.fflogs.com/api/clients/ (any name, any redirect URL, leave "Public client" unchecked).
+5. Type `/pips`, paste the client ID and secret under "FFLogs connection", then click "Test connection".
+6. Optional: turn on "Preview" to see the badges outside a high-end duty.
 
-Dalamud offers each new release as a normal plugin update.
+Dalamud offers each new release as a normal plugin update. The client secret is saved in plain text in your Dalamud plugin config folder, so use a client made only for this plugin.
 
-## Release
+## Why Party Pips is not in the official Dalamud repository
 
-Push a version tag. CI builds against the latest Dalamud, attaches `latest.zip` to a GitHub release, and updates `repo.json` on `main`:
+We don't plan to submit Party Pips to the official Dalamud plugin repository, because it does not fit Dalamud's [plugin restrictions](https://dalamud.dev/plugin-publishing/restrictions):
 
-```bash
-git tag v0.1.1.0 && git push origin v0.1.1.0
-```
+- **FFLogs integration is a listed non-starter.** The restrictions page names "FFLogs Integration" among its common non-starters: "Use ACT instead. We prefer to maintain distance from this aspect of FFXIV." Party Pips is built on FFLogs data.
+- **Parse data counts as "information beyond what is traditionally available to players".** The restrictions page asks that a plugin does not "provide parsing, raid logging, DPS meters, or similar". Party Pips does not parse combat itself, but it shows each party member's parse percentile in game, and the game never shows that.
+- **Combat plugins need approval first.** Party Pips shows during high-end duties. The restrictions page asks developers to contact the approval team before they submit a plugin of that kind.
 
-## Build locally
+We respect those rules and the reasons behind them. Party Pips stays a custom-repository plugin, and the Dalamud team does not review or support it.
 
-```bash
-cd PartyPips && dotnet build -c Release
-```
+## Be kind to your fellow players
 
-The output is `PartyPips/bin/Release/PartyPips.dll`.
+Party Pips is here to help you understand a fight and your group. It is not a tool to judge, exclude or harass anyone:
+
+- A parse is one number from one fight. It does not show how someone learns, how they help the group, or what kind of day they are having.
+- Everyone starts as a beginner. Low parses, new players and players without logs are all welcome in a party.
+- Do not use these numbers to kick players, to call them out in chat, or to gatekeep a party that did not ask for it.
+- If logs help your group, talk about them together, kindly, and only when everyone wants that.
+
+If Party Pips makes your groups less friendly, turn it off with `/pipsoff`.
 
 ## Load a local build in game
 
 1. In game, open `/xlsettings` → Experimental → Dev Plugin Locations.
 2. Add the full path to `PartyPips/bin/Release/PartyPips.dll`, then save.
 3. Open `/xlplugins` → Dev Tools → Installed Dev Plugins, and enable Party Pips.
-4. Type `/pips`. Paste an FFLogs client ID and secret (make one at https://www.fflogs.com/api/clients/), then click "Test connection".
-5. To check the layout outside a raid, turn on "Preview everywhere".
+4. Set up the FFLogs client as in steps 4 and 5 of the install.
+5. To check the layout outside a raid, turn on "Preview everywhere" in the "Preview" section.
+
+To build, see "Development" below. The output is `PartyPips/bin/Release/PartyPips.dll`.
 
 ## Duty art
 
@@ -82,11 +92,11 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 2. The duty name (works for ultimates).
 3. A boss name in the object table (works for most savage and extreme fights). The plugin saves this match, so the next visit to the duty knows the fight at once.
 
-In preview mode, pick a "Preview fight" in `/pips` → Display.
+In preview mode, pick a "Preview fight" in `/pips` → Preview.
 
 ## Fight lists
 
-The fight pickers have three selectors: Expansion, Type (Savage, Extreme, Ultimate, Unreal, Criterion, Field Op, Other) and Fight. They list end-game content only: dungeons, normal raids, normal trials, alliance raids and variant dungeons are left out.
+The fight pickers have up to three selectors: Type (Savage, Extreme, Ultimate, Unreal, Criterion, Field Op, Other), then Expansion (only for Savage, Extreme and Unreal), then Fight. Each fight shows once, newest first. They list end-game content only: dungeons, normal raids, normal trials, alliance raids and variant dungeons are left out.
 
 ## Development
 
