@@ -47,6 +47,9 @@ public sealed class Configuration : IPluginConfiguration
     public string FFLogsClientId { get; set; } = string.Empty;
     public string FFLogsClientSecret { get; set; } = string.Empty;
 
+    /// <summary>Master switch for the pips: /pipson, /pipsoff, /pipstoggle.</summary>
+    public bool Enabled { get; set; } = true;
+
     public ScoreMode Mode { get; set; } = ScoreMode.Best;
     public RankMetric Metric { get; set; } = RankMetric.rdps;
     public ScoreScope ScoreBy { get; set; } = ScoreScope.AllJobs;

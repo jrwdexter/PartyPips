@@ -95,6 +95,8 @@ public sealed class ConfigWindow : Window
 
     private void DrawDisplay()
     {
+        this.Toggle("Show the pips  (/pipson, /pipsoff, /pipstoggle)", () => this.config.Enabled, v => this.config.Enabled = v);
+
         var mode = (int)this.config.Mode;
         if (ImGui.Combo("Score", ref mode, ModeNames, ModeNames.Length))
         {

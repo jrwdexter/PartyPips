@@ -16,4 +16,5 @@ internal sealed class Services
     [PluginService] public static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] public static IFramework Framework { get; private set; } = null!;
     [PluginService] public static IPluginLog Log { get; private set; } = null!;
+    [PluginService] public static IChatGui Chat { get; private set; } = null!;
 }

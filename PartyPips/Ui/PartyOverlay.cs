@@ -46,6 +46,12 @@ public sealed class PartyOverlay
             return;
         }
 
+        if (!this.config.Enabled)
+        {
+            this.Status = "Hidden: the pips are turned off. Type /pipson to turn them on.";
+            return;
+        }
+
         if (Services.GameGui.GameUiHidden)
         {
             this.Status = "Hidden: the game UI is hidden.";

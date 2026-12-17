@@ -37,6 +37,11 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 4. Type `/pips`. Paste an FFLogs client ID and secret (make one at https://www.fflogs.com/api/clients/), then click "Test connection".
 5. To check the layout outside a raid, turn on "Preview everywhere".
 
+## Commands
+
+- `/pips`: open the settings.
+- `/pipson`, `/pipsoff`, `/pipstoggle`: turn the pips on, off, or switch them. The setting is saved.
+
 ## Badge
 
 - 5 pips. Filled pips and color follow the FFLogs tiers: gray 1, green 2, blue 3, purple 4, orange 5, pink and gold 5 with a glow.

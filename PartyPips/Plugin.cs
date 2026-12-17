@@ -15,6 +15,9 @@ namespace PartyPips;
 public sealed class Plugin : IDalamudPlugin
 {
     private const string Command = "/pips";
+    private const string OnCommand = "/pipson";
+    private const string OffCommand = "/pipsoff";
+    private const string ToggleCommand = "/pipstoggle";
 
     private readonly Configuration config;
     private readonly ScoreService scores;
@@ -38,11 +41,30 @@ public sealed class Plugin : IDalamudPlugin
         {
             HelpMessage = "Open the Party Pips settings.",
         });
+        Services.CommandManager.AddHandler(OnCommand, new CommandInfo((_, _) => this.SetEnabled(true))
+        {
+            HelpMessage = "Turn the party pips on.",
+        });
+        Services.CommandManager.AddHandler(OffCommand, new CommandInfo((_, _) => this.SetEnabled(false))
+        {
+            HelpMessage = "Turn the party pips off.",
+        });
+        Services.CommandManager.AddHandler(ToggleCommand, new CommandInfo((_, _) => this.SetEnabled(!this.config.Enabled))
+        {
+            HelpMessage = "Turn the party pips on or off.",
+        });
 
         pluginInterface.UiBuilder.Draw += this.OnDraw;
         pluginInterface.UiBuilder.OpenConfigUi += this.configWindow.Toggle;
         pluginInterface.UiBuilder.OpenMainUi += this.configWindow.Toggle;
         Services.Framework.Update += this.OnFrameworkUpdate;
+    }
+
+    private void SetEnabled(bool enabled)
+    {
+        this.config.Enabled = enabled;
+        this.config.Save();
+        Services.Chat.Print(enabled ? "Pips on." : "Pips off. Type /pipson to turn them on again.", "Party Pips");
     }
 
     /// <summary>Normalized English names of all ultimate duties, used to classify FFLogs zones.</summary>
@@ -71,6 +93,9 @@ public sealed class Plugin : IDalamudPlugin
         Services.PluginInterface.UiBuilder.OpenConfigUi -= this.configWindow.Toggle;
         Services.PluginInterface.UiBuilder.OpenMainUi -= this.configWindow.Toggle;
         Services.CommandManager.RemoveHandler(Command);
+        Services.CommandManager.RemoveHandler(OnCommand);
+        Services.CommandManager.RemoveHandler(OffCommand);
+        Services.CommandManager.RemoveHandler(ToggleCommand);
         this.windows.RemoveAllWindows();
         this.scores.Dispose();
     }
