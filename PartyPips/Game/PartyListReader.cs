@@ -30,17 +30,30 @@ public static unsafe class PartyListReader
         ["Materia"] = "OC",
     };
 
-    public static bool TryRead(List<PartyRow> rows)
+    public static bool TryRead(List<PartyRow> rows, out string reason)
     {
         rows.Clear();
+        reason = string.Empty;
 
         var addon = Services.GameGui.GetAddonByName<AddonPartyList>("_PartyList");
-        if (addon == null || !addon->AtkUnitBase.IsVisible)
+        if (addon == null)
+        {
+            reason = "The party list addon is not loaded.";
             return false;
+        }
+
+        if (!addon->AtkUnitBase.IsVisible)
+        {
+            reason = "The party list is hidden. The game hides it when you are solo: join a party, or show it when solo in Character Configuration.";
+            return false;
+        }
 
         var hud = AgentHUD.Instance();
         if (hud == null)
+        {
+            reason = "The HUD agent is not available.";
             return false;
+        }
 
         var count = Math.Min(addon->MemberCount, hud->PartyMemberCount);
         count = Math.Min(count, Math.Min(addon->PartyMembers.Length, hud->PartyMembers.Length));
@@ -90,6 +103,8 @@ public static unsafe class PartyListReader
             rows.Add(new PartyRow(i, name, worldId, jobId, hm.EntityId == selfId && selfId != 0, ToCharacter(name, worldId), min, max));
         }
 
+        if (rows.Count == 0)
+            reason = $"No party rows read (addon rows: {addon->MemberCount}, HUD members: {hud->PartyMemberCount}).";
         return rows.Count > 0;
     }
 

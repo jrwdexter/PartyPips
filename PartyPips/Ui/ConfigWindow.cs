@@ -19,15 +19,17 @@ public sealed class ConfigWindow : Window
     private readonly Configuration config;
     private readonly ScoreService scores;
     private readonly DutyDetector duty;
+    private readonly PartyOverlay overlay;
     private string testStatus = string.Empty;
     private bool testing;
 
-    public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty)
+    public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty, PartyOverlay overlay)
         : base("Party Pips###PartyPipsConfig")
     {
         this.config = config;
         this.scores = scores;
         this.duty = duty;
+        this.overlay = overlay;
         this.SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 360), MaximumSize = new Vector2(900, 1200) };
         this.Size = new Vector2(480, 560);
         this.SizeCondition = ImGuiCond.FirstUseEver;
@@ -35,6 +37,11 @@ public sealed class ConfigWindow : Window
 
     public override void Draw()
     {
+        ImGui.TextColored(this.overlay.IsShowing ? ParseColors.Green : ParseColors.Orange, "Overlay:");
+        ImGui.SameLine();
+        ImGui.TextWrapped(this.overlay.Status);
+        ImGui.Separator();
+
         if (ImGui.CollapsingHeader("FFLogs API", ImGuiTreeNodeFlags.DefaultOpen))
             this.DrawApi();
         if (ImGui.CollapsingHeader("Display", ImGuiTreeNodeFlags.DefaultOpen))

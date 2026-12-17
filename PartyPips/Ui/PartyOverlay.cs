@@ -32,19 +32,44 @@ public sealed class PartyOverlay
         this.duty = duty;
     }
 
-    public bool ShouldShow =>
-        Services.ClientState.IsLoggedIn &&
-        !Services.GameGui.GameUiHidden &&
-        (this.duty.IsHighEndDuty || this.config.PreviewEverywhere);
+    /// <summary>Why the overlay shows or does not show, for the settings window.</summary>
+    public string Status { get; private set; } = "Not drawn yet.";
+
+    public bool IsShowing { get; private set; }
 
     public void Draw()
     {
-        if (!this.ShouldShow || !PartyListReader.TryRead(this.rows))
+        this.IsShowing = false;
+        if (!Services.ClientState.IsLoggedIn)
+        {
+            this.Status = "Hidden: not logged in.";
             return;
+        }
+
+        if (Services.GameGui.GameUiHidden)
+        {
+            this.Status = "Hidden: the game UI is hidden.";
+            return;
+        }
+
+        if (!this.duty.IsHighEndDuty && !this.config.PreviewEverywhere)
+        {
+            this.Status = "Hidden: not in a high-end duty. Turn on \"Preview everywhere\" to test.";
+            return;
+        }
+
+        if (!PartyListReader.TryRead(this.rows, out var reason))
+        {
+            this.Status = $"Hidden: {reason}";
+            return;
+        }
 
         var visible = this.rows.Where(r => this.config.ShowSelf || !r.IsSelf).ToList();
         if (visible.Count == 0)
+        {
+            this.Status = "Hidden: you are the only row and \"Show my own score\" is off.";
             return;
+        }
 
         var rowHeight = visible[0].RowMax.Y - visible[0].RowMin.Y;
         var height = Math.Clamp(rowHeight * 0.48f, 12f, 44f) * Math.Clamp(this.config.BadgeScale, 0.5f, 2.5f);
@@ -73,6 +98,8 @@ public sealed class PartyOverlay
             if (!ImGui.Begin("##PartyPipsOverlay", OverlayFlags))
                 return;
 
+            this.IsShowing = true;
+            this.Status = $"Showing {placed.Count} badge(s) at ({min.X:0}, {min.Y:0}).";
             var dl = ImGui.GetWindowDrawList();
             var time = ImGui.GetTime();
             foreach (var (row, pos) in placed)
