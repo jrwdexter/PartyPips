@@ -339,12 +339,16 @@ public sealed class ConfigWindow : Window
                 pool = pool.Where(e => e.ExpansionId == exp);
             }
 
-            // 3. Fight, in release order, newest at the top. A fight in two zones (a legacy zone) shows once.
+            // 3. Fight, newest release at the top. FFLogs lists an old fight again in later zones
+            //    (legacy ultimates get a new encounter in each expansion), so each name shows once:
+            //    the copy in the current zone, sorted by the fight's first release.
             var fights = pool
-                .OrderByDescending(e => e.Id)
-                .ThenBy(e => e.ZoneFrozen)
-                .ThenByDescending(e => e.ZoneId)
-                .DistinctBy(e => e.Id)
+                .GroupBy(e => DutyDetector.Normalize(e.Name))
+                .Select(g => (
+                    Pick: g.OrderBy(e => e.ZoneFrozen).ThenByDescending(e => e.ZoneId).ThenByDescending(e => e.Id).First(),
+                    FirstRelease: g.Min(e => e.Id)))
+                .OrderByDescending(x => x.FirstRelease)
+                .Select(x => x.Pick)
                 .ToList();
 
             var currentEnc = all.FirstOrDefault(e => e.Id == current);
@@ -390,7 +394,9 @@ public sealed class ConfigWindow : Window
                 foreach (var l in lines)
                 {
                     var e = l.Fight;
-                    if (ImGui.Selectable($"##{label}fight{e.Id}", e.Id == current, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+                    var isCurrent = e.Id == current ||
+                                    (currentEnc != null && currentEnc.Category == e.Category && DutyDetector.Normalize(currentEnc.Name) == DutyDetector.Normalize(e.Name));
+                    if (ImGui.Selectable($"##{label}fight{e.Id}", isCurrent, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
                     {
                         selected = e.Id;
                         changed = true;
