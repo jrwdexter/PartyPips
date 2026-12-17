@@ -10,6 +10,8 @@ A Dalamud plugin for Final Fantasy XIV. It shows each party member's FFLogs pars
 - **Links:** click a badge to open the player's FFLogs or Tomestone page.
 - **Game art:** the fight list uses the game's own duty banners and icons, loaded from your game files.
 
+![Party Pips in game: the badge beside the party list, with the hover detail for the fight, the current job and all jobs](PartyPips/images/screenshot.png)
+
 ## Contents
 
 - [**Be kind to your fellow players**](#be-kind-to-your-fellow-players)
