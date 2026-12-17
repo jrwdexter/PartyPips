@@ -56,6 +56,11 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 - `/pips export`: write the FFLogs fight list and the banner matches to a file.
 - `/pipson`, `/pipsoff`, `/pipstoggle`: turn the pips on, off, or switch them. The setting is saved.
 
+## Links
+
+- Click a badge to open FFLogs or Tomestone (setting); Shift-click opens the other one.
+- Tomestone needs the character's Lodestone ID. If FFLogs does not give it, Party Pips looks it up with the official Lodestone character search when you click. If that fails, the Lodestone search page opens.
+
 ## Score settings
 
 - **Metric:** rDPS, pDPS, nDPS or cDPS. Hover each one in the settings for an explanation.

@@ -310,40 +310,37 @@ public sealed class ConfigWindow : Window
                 }
             }
 
-            // Newest expansion at the top. FFLogs expansion ids rise with each release.
-            var expansions = all
-                .GroupBy(e => e.ExpansionId)
-                .OrderByDescending(g => g.Key)
-                .Select(g => (Id: g.Key, Name: g.First().Expansion))
-                .ToList();
-            if (!expansions.Any(x => x.Id == this.expansionId))
-                this.expansionId = expansions[0].Id;
-            var expansion = expansions.First(x => x.Id == this.expansionId);
-            var kind = Expansions.Parse(expansion.Name);
-
             ImGui.TextDisabled(label);
             ImGui.Indent();
 
-            if (ExpansionCombo($"Expansion##{label}", expansion, expansions, out var pickedExp))
-            {
-                this.expansionId = pickedExp.Id;
-                kind = Expansions.Parse(pickedExp.Name);
-            }
-
-            var types = DutyCatalog.PickerOrder
-                .Where(t => all.Any(e => e.ExpansionId == this.expansionId && e.Category == t))
-                .ToList();
+            // 1. Type, over all expansions.
+            var types = DutyCatalog.PickerOrder.Where(t => all.Any(e => e.Category == t)).ToList();
             if (!types.Contains(this.type))
                 this.type = types[0];
-
-            var k = kind;
             if (IconCombo($"Type##{label}", this.type, types, DutyCatalog.DisplayName,
-                    (dl, t, pos, size) => GlyphUi.DrawTypeIcon(dl, t, k, pos, size), out var pickedType))
+                    (dl, t, pos, size) => GlyphUi.DrawTypeIcon(dl, t, ExpansionKind.Unknown, pos, size), out var pickedType))
                 this.type = pickedType;
 
-            // Release order, newest at the top. A fight in two zones (a legacy zone) shows once.
-            var fights = all
-                .Where(e => e.ExpansionId == this.expansionId && e.Category == this.type)
+            // 2. Expansion, only for types with many fights in each expansion.
+            var pool = all.Where(e => e.Category == this.type);
+            if (this.type is DutyCategory.Savage or DutyCategory.Extreme or DutyCategory.Unreal)
+            {
+                // Newest expansion at the top. FFLogs expansion ids rise with each release.
+                var expansions = pool
+                    .GroupBy(e => e.ExpansionId)
+                    .OrderByDescending(g => g.Key)
+                    .Select(g => (Id: g.Key, Name: g.First().Expansion))
+                    .ToList();
+                if (!expansions.Any(x => x.Id == this.expansionId))
+                    this.expansionId = expansions[0].Id;
+                if (ExpansionCombo($"Expansion##{label}", expansions.First(x => x.Id == this.expansionId), expansions, out var pickedExp))
+                    this.expansionId = pickedExp.Id;
+                var exp = this.expansionId;
+                pool = pool.Where(e => e.ExpansionId == exp);
+            }
+
+            // 3. Fight, in release order, newest at the top. A fight in two zones (a legacy zone) shows once.
+            var fights = pool
                 .OrderByDescending(e => e.Id)
                 .ThenBy(e => e.ZoneFrozen)
                 .ThenByDescending(e => e.ZoneId)

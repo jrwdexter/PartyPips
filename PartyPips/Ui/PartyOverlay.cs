@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
+using System.Threading;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
@@ -178,9 +180,11 @@ public sealed class PartyOverlay
             if (ImGui.IsItemClicked(ImGuiMouseButton.Left))
             {
                 var target = this.config.ClickOpens;
-                if (ImGui.GetIO().KeyShift)
+                var shift = ImGui.GetIO().KeyShift;
+                if (shift)
                     target = target == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
-                Util.OpenLink(LinkFor(row.Character, data, target, enc));
+                Services.Log.Debug($"Badge click: {row.Name}, shift={shift}, open={target}, lodestone={data.LodestoneId?.ToString() ?? "none"}");
+                this.OpenProfile(row.Character, data, target, enc);
             }
             else if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
@@ -202,11 +206,46 @@ public sealed class PartyOverlay
     }
 
     /// <summary>
-    /// The profile link for a click. The Tomestone link needs the Lodestone ID from FFLogs;
-    /// without it (not loaded yet, or not on FFLogs) the FFLogs page opens instead.
+    /// Opens the profile for a click. A Tomestone link needs the Lodestone ID: from FFLogs if it gave one,
+    /// else from the Lodestone character search. If neither finds it, the Lodestone search page opens.
     /// </summary>
-    private static string LinkFor(CharacterRef c, PlayerScores data, ClickTarget target, EncounterInfo? enc) =>
-        target == ClickTarget.Tomestone && data.LodestoneId is { } id ? TomestoneLinks.Build(c, id, enc) : c.FFLogsUrl;
+    private void OpenProfile(CharacterRef c, PlayerScores data, ClickTarget target, EncounterInfo? enc)
+    {
+        if (target == ClickTarget.FFLogs)
+        {
+            Util.OpenLink(c.FFLogsUrl);
+            return;
+        }
+
+        if (data.LodestoneId is { } known)
+        {
+            Util.OpenLink(TomestoneLinks.Build(c, known, enc));
+            return;
+        }
+
+        Task.Run(async () =>
+        {
+            long? id = null;
+            try
+            {
+                id = await this.scores.Lodestone.FindAsync(c, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Services.Log.Warning($"Lodestone search failed for {c.Name}@{c.WorldName}: {ex.Message}");
+            }
+
+            if (id is { } found)
+            {
+                Util.OpenLink(TomestoneLinks.Build(c, found, enc));
+                return;
+            }
+
+            Util.OpenLink(LodestoneLookup.SearchUrl(c));
+            await Services.Framework.RunOnFrameworkThread(() =>
+                Services.Chat.Print($"Could not find {c.Name}@{c.WorldName} on the Lodestone, so Tomestone cannot open. Opened the Lodestone search.", "Party Pips"));
+        });
+    }
 
     private static string ClickHint(ClickTarget main)
     {
@@ -316,8 +355,6 @@ public sealed class PartyOverlay
             if (row.Character != null)
             {
                 ImGui.TextDisabled(ClickHint(this.config.ClickOpens));
-                if (data.LodestoneId == null && data.State is not LoadState.Loading)
-                    ImGui.TextDisabled("No Lodestone ID from FFLogs: Tomestone links open FFLogs.");
             }
         }
         finally

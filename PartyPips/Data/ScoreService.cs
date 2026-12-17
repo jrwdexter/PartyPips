@@ -142,10 +142,14 @@ public sealed class ScoreService : IDisposable
         }
     }
 
+    /// <summary>Finds Lodestone IDs for Tomestone links when FFLogs has none.</summary>
+    public LodestoneLookup Lodestone { get; } = new();
+
     public void Dispose()
     {
         this.cts.Cancel();
         this.client.Dispose();
+        this.Lodestone.Dispose();
         this.cts.Dispose();
     }
 }
