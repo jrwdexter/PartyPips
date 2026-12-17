@@ -170,7 +170,7 @@ public sealed class PartyOverlay
                 var target = this.config.ClickOpens;
                 if (ImGui.GetIO().KeyShift)
                     target = target == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
-                Util.OpenLink(LinkFor(row.Character, data, target));
+                Util.OpenLink(LinkFor(row.Character, data, target, enc));
             }
             else if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
@@ -195,8 +195,8 @@ public sealed class PartyOverlay
     /// The profile link for a click. The Tomestone link needs the Lodestone ID from FFLogs;
     /// without it (not loaded yet, or not on FFLogs) the FFLogs page opens instead.
     /// </summary>
-    private static string LinkFor(CharacterRef c, PlayerScores data, ClickTarget target) =>
-        target == ClickTarget.Tomestone && data.LodestoneId is { } id ? c.TomestoneUrl(id) : c.FFLogsUrl;
+    private static string LinkFor(CharacterRef c, PlayerScores data, ClickTarget target, EncounterInfo? enc) =>
+        target == ClickTarget.Tomestone && data.LodestoneId is { } id ? TomestoneLinks.Build(c, id, enc) : c.FFLogsUrl;
 
     private static string ClickHint(ClickTarget main)
     {

@@ -20,10 +20,6 @@ public sealed record CharacterRef(string Name, string WorldName, string ServerSl
 {
     public string FFLogsUrl =>
         $"https://www.fflogs.com/character/{Region.ToLowerInvariant()}/{ServerSlug}/{Uri.EscapeDataString(Name)}";
-
-    /// <summary>Tomestone profile URL. Tomestone keys characters by their Lodestone ID.</summary>
-    public string TomestoneUrl(long lodestoneId) =>
-        $"https://tomestone.gg/character/{lodestoneId}/{Uri.EscapeDataString(Name.ToLowerInvariant().Replace(' ', '-'))}";
 }
 
 /// <summary>One ranked kill: its parse percentile and the job (FFLogs spec, for example "BlackMage").</summary>
