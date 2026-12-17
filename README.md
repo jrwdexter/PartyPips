@@ -87,3 +87,13 @@ In preview mode, pick a "Preview fight" in `/pips` → Display.
 ## Fight lists
 
 The fight pickers have three selectors: Expansion, Type (Savage, Extreme, Ultimate, Unreal, Criterion, Field Op, Other) and Fight. They list end-game content only: dungeons, normal raids, normal trials, alliance raids and variant dungeons are left out.
+
+## Development
+
+- **Build:** `dotnet build -c Release`. On Linux the build finds Dalamud in `~/.xlcore/dalamud/Hooks/dev/`. Pass `-p:DalamudLibPath=...` to use another location.
+- **Test:** `dotnet test`. The tests cover the pure logic: the score summary, zone classification, banner matching, Tomestone links and metric names.
+- **Release:**
+  1. Set the new `<Version>` in `PartyPips/PartyPips.csproj`.
+  2. Commit, then push a tag `v` plus the same version.
+  CI builds and tests the plugin, makes a GitHub release and updates `repo.json`. It stops if the tag and the project version differ.
+

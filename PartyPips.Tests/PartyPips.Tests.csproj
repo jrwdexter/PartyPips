@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+
+  <!-- Same Dalamud location as the plugin: CI passes it, local Linux builds use XIVLauncher.Core's dev hooks. -->
+  <PropertyGroup Condition="'$(DalamudLibPath)' == '' And '$(OS)' != 'Windows_NT'">
+    <DalamudLibPath>$(HOME)/.xlcore/dalamud/Hooks/dev/</DalamudLibPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(DalamudLibPath)' == '' And '$(OS)' == 'Windows_NT'">
+    <DalamudLibPath>$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <Using Include="Xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PartyPips\PartyPips.csproj" />
+    <!-- The plugin references Dalamud without copying it; the test run needs it beside the tests. -->
+    <Reference Include="$(DalamudLibPath)Dalamud.dll" Private="true" />
+  </ItemGroup>
+</Project>

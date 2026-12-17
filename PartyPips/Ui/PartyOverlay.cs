@@ -2,12 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Threading.Tasks;
-using System.Threading;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
-using Dalamud.Utility;
 using PartyPips.Data;
 using PartyPips.Game;
 
@@ -24,14 +20,16 @@ public sealed class PartyOverlay
     private readonly Configuration config;
     private readonly ScoreService scores;
     private readonly DutyDetector duty;
-    private readonly DutyArt art;
+    private readonly ScoreTooltip tooltip;
+    private readonly ProfileLinks links;
     private readonly List<PartyRow> rows = new();
     private readonly Dictionary<string, double> readySince = new();
 
     public PartyOverlay(Configuration config, ScoreService scores, DutyDetector duty, DutyArt art)
     {
-        this.art = art;
         this.config = config;
+        this.tooltip = new ScoreTooltip(config, duty, art);
+        this.links = new ProfileLinks(scores);
         this.scores = scores;
         this.duty = duty;
     }
@@ -184,7 +182,7 @@ public sealed class PartyOverlay
                 if (shift)
                     target = target == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
                 Services.Log.Debug($"Badge click: {row.Name}, shift={shift}, open={target}, lodestone={data.LodestoneId?.ToString() ?? "none"}");
-                this.OpenProfile(row.Character, data, target, enc);
+                this.links.Open(row.Character, data, target, enc);
             }
             else if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
             {
@@ -202,55 +200,7 @@ public sealed class PartyOverlay
         }
 
         if (hovered)
-            this.DrawTooltip(row, data, enc);
-    }
-
-    /// <summary>
-    /// Opens the profile for a click. A Tomestone link needs the Lodestone ID: from FFLogs if it gave one,
-    /// else from the Lodestone character search. If neither finds it, the Lodestone search page opens.
-    /// </summary>
-    private void OpenProfile(CharacterRef c, PlayerScores data, ClickTarget target, EncounterInfo? enc)
-    {
-        if (target == ClickTarget.FFLogs)
-        {
-            Util.OpenLink(c.FFLogsUrl);
-            return;
-        }
-
-        if (data.LodestoneId is { } known)
-        {
-            Util.OpenLink(TomestoneLinks.Build(c, known, enc));
-            return;
-        }
-
-        Task.Run(async () =>
-        {
-            long? id = null;
-            try
-            {
-                id = await this.scores.Lodestone.FindAsync(c, CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                Services.Log.Warning($"Lodestone search failed for {c.Name}@{c.WorldName}: {ex.Message}");
-            }
-
-            if (id is { } found)
-            {
-                Util.OpenLink(TomestoneLinks.Build(c, found, enc));
-                return;
-            }
-
-            Util.OpenLink(LodestoneLookup.SearchUrl(c));
-            await Services.Framework.RunOnFrameworkThread(() =>
-                Services.Chat.Print($"Could not find {c.Name}@{c.WorldName} on the Lodestone, so Tomestone cannot open. Opened the Lodestone search.", "Party Pips"));
-        });
-    }
-
-    private static string ClickHint(ClickTarget main)
-    {
-        var other = main == ClickTarget.FFLogs ? ClickTarget.Tomestone : ClickTarget.FFLogs;
-        return $"Click: open {main}  ·  Shift-click: {other}  ·  Right-click: refresh";
+            this.tooltip.Draw(row, data, enc, this.BadgeJobKey(row));
     }
 
     /// <summary>The job key the badge filters on, or null for all jobs.</summary>
@@ -276,144 +226,4 @@ public sealed class PartyOverlay
         return new BadgeView(LoadState.Ready, value, sum.Kills, Math.Floor(value.Value).ToString("0"));
     }
 
-    /// <summary>
-    /// Tooltip layout: duty, then active job performance, then all-job performance, then footer notes.
-    /// </summary>
-    private void DrawTooltip(PartyRow row, PlayerScores data, EncounterInfo? enc)
-    {
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * ImGuiHelpers.GlobalScale);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8f * ImGuiHelpers.GlobalScale);
-        ImGui.BeginTooltip();
-        try
-        {
-            // 1. Duty: the banner (if turned on), then the type icon and the duty name.
-            var metric = GlyphUi.MetricName(this.config.Metric);
-            var inDuty = this.duty.ShowsOverlay;
-            if (this.config.ShowBannerInTooltip)
-            {
-                var image = inDuty ? this.duty.DutyImage : enc != null ? this.art.ImageFor(enc) : 0;
-                if (GlyphUi.Banner(image, 260f * ImGuiHelpers.GlobalScale))
-                    ImGui.Spacing();
-            }
-
-            if (enc != null)
-            {
-                GlyphUi.InlineType(enc.Category, Expansions.Parse(enc.Expansion));
-                ImGui.SameLine();
-                ImGui.AlignTextToFramePadding();
-            }
-
-            ImGui.Text(inDuty && this.duty.DutyName.Length > 0
-                ? this.duty.DutyName
-                : enc != null ? $"Preview: {enc.Name}" : "Preview");
-            if (enc != null)
-                ImGui.TextDisabled($"{enc.Name}  ·  {DutyCatalog.DisplayName(enc.Category)}  ·  {enc.Expansion}  ·  {metric}");
-            ImGui.TextDisabled(row.Character != null ? $"{row.Name} @ {row.Character.WorldName}" : row.Name);
-
-            Divider();
-
-            var badgeOnJob = this.BadgeJobKey(row) != null;
-            if (data.State is LoadState.Ready or LoadState.NoLogs)
-            {
-                // 2. Active job performance
-                this.DrawJobIcon(row.JobId);
-                var jobKey = Jobs.KeyFor(row.JobId);
-                ImGui.Text(jobKey != null ? Jobs.DisplayName(row.JobId) : "Current job unknown");
-                if (badgeOnJob)
-                    BadgeMarker();
-                if (jobKey != null)
-                    DrawSummary(data.Summarize(jobKey, this.config.MedianWindow), $"No ranked kills as {Jobs.DisplayName(row.JobId)}.", false);
-
-                Divider();
-
-                // 3. All job performance
-                ImGui.Text("All jobs");
-                if (!badgeOnJob)
-                    BadgeMarker();
-                DrawSummary(data.Summarize(null, this.config.MedianWindow), "No kills logged for this trial.", true);
-            }
-            else
-            {
-                var message = data.State switch
-                {
-                    LoadState.Loading => data.Message ?? "Loading from FFLogs…",
-                    LoadState.Hidden => "This character's logs are hidden on FFLogs.",
-                    LoadState.NotFound => data.Message ?? "Not found on FFLogs.",
-                    _ => data.Message ?? "Error.",
-                };
-                if (data.State is LoadState.Error or LoadState.NoCredentials)
-                    ImGui.TextColored(ParseColors.Error, message);
-                else
-                    ImGui.Text(message);
-            }
-
-            Divider();
-
-            // 4. Footer notes
-            var mode = this.config.Mode == ScoreMode.Best ? "best" : "median";
-            ImGui.TextDisabled($"Badge: {mode} parse, {(badgeOnJob ? "current job" : "all jobs")}");
-            if (row.Character != null)
-            {
-                ImGui.TextDisabled(ClickHint(this.config.ClickOpens));
-            }
-        }
-        finally
-        {
-            ImGui.EndTooltip();
-            ImGui.PopStyleVar(2);
-        }
-    }
-
-    private void DrawJobIcon(uint jobId)
-    {
-        if (jobId == 0)
-            return;
-        var size = new Vector2(ImGui.GetFontSize() * 1.25f);
-        if (Services.TextureProvider.GetFromGameIcon(new GameIconLookup(62100 + jobId)).TryGetWrap(out var tex, out _) && tex != null)
-        {
-            ImGui.Image(tex.Handle, size);
-            ImGui.SameLine();
-        }
-    }
-
-    /// <summary>A divider with a little space above and below it.</summary>
-    private static void Divider()
-    {
-        var pad = new Vector2(0, 3f * ImGuiHelpers.GlobalScale);
-        ImGui.Dummy(pad);
-        ImGui.Separator();
-        ImGui.Dummy(pad);
-    }
-
-    private static void BadgeMarker()
-    {
-        ImGui.SameLine();
-        ImGui.TextColored(ParseColors.Muted, "(badge)");
-    }
-
-    private void DrawSummary(ScoreSummary sum, string emptyText, bool showBestJob)
-    {
-        if (!sum.HasKills)
-        {
-            ImGui.TextDisabled(emptyText);
-            return;
-        }
-
-        ScoreLine("Best", sum.Best);
-        ScoreLine(this.config.MedianWindow > 0 ? $"Median (last {this.config.MedianWindow})" : "Median", sum.Median);
-        var kills = $"Kills: {sum.Kills}";
-        if (showBestJob && sum.BestSpec is { Length: > 0 } spec)
-            kills += $"   ·   Best job: {Jobs.SpecDisplay(spec)}";
-        ImGui.Text(kills);
-    }
-
-    private static void ScoreLine(string label, double? value)
-    {
-        ImGui.Text($"{label}:");
-        ImGui.SameLine();
-        if (value is { } v)
-            ImGui.TextColored(ParseColors.For(v), $"{v:0.0}");
-        else
-            ImGui.TextDisabled("—");
-    }
 }

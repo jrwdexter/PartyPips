@@ -17,6 +17,9 @@ public sealed class ScoreService : IDisposable
     private readonly SemaphoreSlim gate = new(3, 3);
     private readonly CancellationTokenSource cts = new();
 
+    /// <summary>Cancelled when the plugin unloads. Background work started by the UI uses it.</summary>
+    public CancellationToken Token => this.cts.Token;
+
     private Task? zoneTask;
     private DateTime zoneRetryUtc = DateTime.MinValue;
 

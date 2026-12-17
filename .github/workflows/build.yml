@@ -33,14 +33,20 @@ jobs:
           curl -sSfL -o "$RUNNER_TEMP/dalamud.zip" "$DALAMUD_URL"
           unzip -q "$RUNNER_TEMP/dalamud.zip" -d "$RUNNER_TEMP/dalamud"
 
-      - name: Build
+      - name: Check the tag matches the project version
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          VERSION_ARG=""
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION_ARG="-p:Version=${GITHUB_REF_NAME#v}"
+          PROJECT_VERSION=$(grep -oP '(?<=<Version>)[^<]+' PartyPips/PartyPips.csproj)
+          if [[ "${GITHUB_REF_NAME#v}" != "$PROJECT_VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match <Version>$PROJECT_VERSION</Version> in PartyPips.csproj."
+            exit 1
           fi
-          dotnet build PartyPips/PartyPips.csproj -c Release \
-            -p:DalamudLibPath="$RUNNER_TEMP/dalamud/" $VERSION_ARG
+
+      - name: Build
+        run: dotnet build PartyPips/PartyPips.csproj -c Release -p:DalamudLibPath="$RUNNER_TEMP/dalamud/"
+
+      - name: Test
+        run: dotnet test PartyPips.Tests/PartyPips.Tests.csproj -c Release -p:DalamudLibPath="$RUNNER_TEMP/dalamud/"
 
       - uses: actions/upload-artifact@v4
         with:
