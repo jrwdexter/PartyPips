@@ -32,10 +32,25 @@ public static class DutyCatalog
         foreach (var z in zones)
         {
             var category = CategoryOf(z, ultimateNames);
+            var name = z.Name;
+
+            // A zone that has a savage difficulty ranks on it. A field op zone that holds both
+            // difficulties (Delubrum Reginae) gets "(Savage)" in its name, so the list shows that.
+            var savage = z.Difficulties?.Contains(SavageDifficulty) == true;
+            if (savage && category == DutyCategory.FieldOp && !name.Contains("savage", StringComparison.OrdinalIgnoreCase))
+                name += " (Savage)";
+
             var encounters = z.Encounters
-                .Select(e => e with { Category = category, ExpansionId = z.ExpansionId, Expansion = z.Expansion })
+                .Select(e => e with
+                {
+                    ZoneName = name,
+                    Category = category,
+                    ExpansionId = z.ExpansionId,
+                    Expansion = z.Expansion,
+                    Difficulty = savage ? SavageDifficulty : null,
+                })
                 .ToList();
-            result.Add(z with { Category = category, Encounters = encounters });
+            result.Add(z with { Name = name, Category = category, Encounters = encounters });
         }
 
         return result;
@@ -57,7 +72,12 @@ public static class DutyCatalog
         if (Has("unreal"))
             return DutyCategory.Unreal;
         if (FieldOpWords.Any(Has))
+        {
+            // Only the savage Delubrum Reginae is end-game content.
+            if (Has("delubrum") && !Has("savage") && z.Difficulties?.Contains(SavageDifficulty) != true)
+                return DutyCategory.Excluded;
             return DutyCategory.FieldOp;
+        }
         if (Has("savage") || z.Difficulties?.Contains(SavageDifficulty) == true)
             return DutyCategory.Savage;
         if (Has("chaotic"))

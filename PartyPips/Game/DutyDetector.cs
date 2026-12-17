@@ -34,6 +34,15 @@ public sealed class DutyDetector
     public string EnglishDutyName { get; private set; } = string.Empty;
     public bool IsHighEndDuty { get; private set; }
 
+    /// <summary>
+    /// A field op zone (Eureka, Bozja, Delubrum Reginae (Savage), Occult Crescent). It has many bosses,
+    /// so the fight is the boss in view now, and the overlay shows only while one is found.
+    /// </summary>
+    public bool IsFieldOpHost { get; private set; }
+
+    /// <summary>True when the overlay can show for the current zone without preview mode.</summary>
+    public bool ShowsOverlay => this.IsHighEndDuty || (this.IsFieldOpHost && this.Encounter != null);
+
     /// <summary>The current duty's Duty Finder banner image id, or 0.</summary>
     public uint DutyImage { get; private set; }
     public EncounterInfo? Encounter { get; private set; }
@@ -47,6 +56,7 @@ public sealed class DutyDetector
     /// </summary>
     public EncounterInfo? ActiveEncounter =>
         this.IsHighEndDuty ? this.Encounter
+        : this.IsFieldOpHost && this.Encounter != null ? this.Encounter
         : this.config.PreviewEverywhere && this.config.PreviewEncounterId != 0
             ? this.AllEncounters().FirstOrDefault(e => e.Id == this.config.PreviewEncounterId)
             : null;
@@ -66,8 +76,24 @@ public sealed class DutyDetector
             this.OnTerritoryChanged(territory);
         }
 
-        if (this.IsHighEndDuty || this.config.PreviewEverywhere)
+        if (this.IsHighEndDuty || this.IsFieldOpHost || this.config.PreviewEverywhere)
             this.scores.EnsureZones();
+
+        if (this.IsFieldOpHost && this.scores.Zones.Count > 0)
+        {
+            // Follow the boss in view. Nothing is saved: the zone has many bosses.
+            if (DateTime.UtcNow >= this.nextBossScan)
+            {
+                this.nextBossScan = DateTime.UtcNow.AddSeconds(1);
+                if (this.MatchByBoss(DutyCategory.FieldOp) is { } boss && boss.Id != this.Encounter?.Id)
+                {
+                    this.Encounter = boss;
+                    this.MatchSource = "boss name";
+                }
+            }
+
+            return;
+        }
 
         if (!this.IsHighEndDuty || this.scores.Zones.Count == 0)
             return;
@@ -134,6 +160,7 @@ public sealed class DutyDetector
         this.Encounter = null;
         this.MatchSource = "none";
         this.IsHighEndDuty = false;
+        this.IsFieldOpHost = false;
         this.DutyName = string.Empty;
         this.EnglishDutyName = string.Empty;
         this.DutyImage = 0;
@@ -153,7 +180,10 @@ public sealed class DutyDetector
 
         this.DutyName = cfc.Value.Name.ExtractText();
         this.EnglishDutyName = cfcEn.Value.Name.ExtractText();
-        this.IsHighEndDuty = IsHighEnd(cfcEn.Value);
+        const uint Eureka = 26, SaveTheQueen = 29, OccultCrescent = 38;
+        this.IsFieldOpHost = (cfcEn.Value.ContentType.RowId is Eureka or SaveTheQueen or OccultCrescent) &&
+                             !this.EnglishDutyName.Equals("Delubrum Reginae", StringComparison.OrdinalIgnoreCase);
+        this.IsHighEndDuty = !this.IsFieldOpHost && IsHighEnd(cfcEn.Value);
         this.DutyImage = cfc.Value.Image;
         Services.Log.Debug($"Territory {territory}: '{this.EnglishDutyName}' high-end={this.IsHighEndDuty}");
     }
@@ -214,9 +244,10 @@ public sealed class DutyDetector
         return zone?.Encounters[0];
     }
 
-    private EncounterInfo? MatchByBoss()
+    private EncounterInfo? MatchByBoss(DutyCategory? only = null)
     {
         var byName = this.AllEncounters()
+            .Where(e => only == null || e.Category == only)
             .GroupBy(e => Normalize(e.Name))
             .ToDictionary(g => g.Key, g => g.ToList());
 

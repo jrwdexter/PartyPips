@@ -15,7 +15,6 @@ namespace PartyPips.Ui;
 public sealed class ConfigWindow : Window
 {
     private static readonly string[] ModeNames = { "Best parse", "Median parse" };
-    private static readonly string[] MetricNames = { "rDPS", "aDPS", "nDPS" };
     private static readonly string[] ScopeNames = { "All jobs (hover shows current job)", "Current job (hover shows all jobs)" };
     private static readonly string[] ClickNames = { "FFLogs", "Tomestone" };
     private static readonly string[] SideNames = { "Right of the party list", "Left of the party list" };
@@ -27,6 +26,7 @@ public sealed class ConfigWindow : Window
     private readonly DutyArt art;
     private readonly Dictionary<string, EncounterPicker> pickers = new();
     private string testStatus = string.Empty;
+    private string exportStatus = string.Empty;
     private bool testing;
 
     public ConfigWindow(Configuration config, ScoreService scores, DutyDetector duty, PartyOverlay overlay, DutyArt art)
@@ -107,6 +107,23 @@ public sealed class ConfigWindow : Window
             this.config.Save();
         }
 
+        if (this.config.Mode == ScoreMode.Median)
+        {
+            // One slider: drag to the right end for all time.
+            const int AllTime = 51;
+            var window = this.config.MedianWindow <= 0 ? AllTime : Math.Min(this.config.MedianWindow, AllTime - 1);
+            ImGui.Indent();
+            if (ImGui.SliderInt("Median over", ref window, 3, AllTime, window >= AllTime ? "All time" : "Last %d kills", ImGuiSliderFlags.AlwaysClamp))
+            {
+                this.config.MedianWindow = window >= AllTime ? 0 : window;
+                this.config.Save();
+            }
+
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The median of the most recent kills on this fight.\nDrag to the right end for all time.");
+            ImGui.Unindent();
+        }
+
         var scope = (int)this.config.ScoreBy;
         if (ImGui.Combo("Badge shows", ref scope, ScopeNames, ScopeNames.Length))
         {
@@ -114,11 +131,26 @@ public sealed class ConfigWindow : Window
             this.config.Save();
         }
 
-        var metric = (int)this.config.Metric;
-        if (ImGui.Combo("Metric", ref metric, MetricNames, MetricNames.Length))
+        // Metric, with an explanation of each one on hover.
+        if (ImGui.BeginCombo("Metric", GlyphUi.MetricName(this.config.Metric)))
         {
-            this.config.Metric = (RankMetric)metric;
-            this.config.Save();
+            foreach (var m in Enum.GetValues<RankMetric>())
+            {
+                if (ImGui.Selectable(GlyphUi.MetricName(m), m == this.config.Metric))
+                {
+                    this.config.Metric = m;
+                    this.config.Save();
+                }
+
+                if (ImGui.IsItemHovered())
+                    MetricTooltip(m);
+            }
+
+            ImGui.EndCombo();
+        }
+        else if (ImGui.IsItemHovered())
+        {
+            MetricTooltip(this.config.Metric);
         }
 
         var click = (int)this.config.ClickOpens;
@@ -162,6 +194,7 @@ public sealed class ConfigWindow : Window
         this.Toggle("Show the number", () => this.config.ShowNumber, v => this.config.ShowNumber = v);
         this.Toggle("Show the kill count", () => this.config.ShowKillCount, v => this.config.ShowKillCount = v);
         this.Toggle("Show my own score", () => this.config.ShowSelf, v => this.config.ShowSelf = v);
+        this.Toggle("Show the duty banner in the tooltip", () => this.config.ShowBannerInTooltip, v => this.config.ShowBannerInTooltip = v);
         this.Toggle("Preview everywhere (not only in high-end duties)", () => this.config.PreviewEverywhere, v => this.config.PreviewEverywhere = v);
         if (this.config.PreviewEverywhere)
         {
@@ -199,7 +232,7 @@ public sealed class ConfigWindow : Window
 
     private void DrawDuty()
     {
-        if (this.duty.IsHighEndDuty && GlyphUi.Banner(this.duty.DutyImage, 300f * ImGuiHelpers.GlobalScale))
+        if ((this.duty.IsHighEndDuty || this.duty.IsFieldOpHost) && GlyphUi.Banner(this.duty.DutyImage, 300f * ImGuiHelpers.GlobalScale))
             ImGui.Spacing();
         ImGui.Text($"Territory: {this.duty.TerritoryId}");
         ImGui.Text($"Duty: {(this.duty.DutyName.Length > 0 ? this.duty.DutyName : "(none)")}");
@@ -213,6 +246,11 @@ public sealed class ConfigWindow : Window
 
         if (this.scores.ZoneError != null)
             ImGui.TextColored(ParseColors.Error, $"Zone list: {this.scores.ZoneError}");
+
+        if (this.scores.Zones.Count > 0 && ImGui.SmallButton("Export fight list"))
+            this.exportStatus = FightExport.Write(this.scores, this.art);
+        if (this.exportStatus.Length > 0)
+            ImGui.TextWrapped(this.exportStatus);
 
         if (!this.duty.IsHighEndDuty)
             return;
@@ -250,7 +288,7 @@ public sealed class ConfigWindow : Window
             onSelect(selected);
     }
 
-    /// <summary>Three linked selectors: expansion, then duty type, then fight.</summary>
+    /// <summary>Three linked selectors: expansion, then duty type, then fight. Every row draws its own icon and text.</summary>
     private sealed class EncounterPicker(string label, DutyArt art)
     {
         private int expansionId = int.MinValue;
@@ -280,20 +318,16 @@ public sealed class ConfigWindow : Window
                 .ToList();
             if (!expansions.Any(x => x.Id == this.expansionId))
                 this.expansionId = expansions[0].Id;
+            var expansion = expansions.First(x => x.Id == this.expansionId);
+            var kind = Expansions.Parse(expansion.Name);
 
             ImGui.TextDisabled(label);
             ImGui.Indent();
 
-            var expName = expansions.First(x => x.Id == this.expansionId).Name;
-            if (ImGui.BeginCombo($"Expansion##{label}", expName))
+            if (ExpansionCombo($"Expansion##{label}", expansion, expansions, out var pickedExp))
             {
-                foreach (var x in expansions)
-                {
-                    if (ImGui.Selectable($"{x.Name}##{label}exp{x.Id}", x.Id == this.expansionId))
-                        this.expansionId = x.Id;
-                }
-
-                ImGui.EndCombo();
+                this.expansionId = pickedExp.Id;
+                kind = Expansions.Parse(pickedExp.Name);
             }
 
             var types = DutyCatalog.PickerOrder
@@ -302,35 +336,12 @@ public sealed class ConfigWindow : Window
             if (!types.Contains(this.type))
                 this.type = types[0];
 
-            // Each type has its glyph: in the closed combo and on every row of the list.
-            var glyph = MathF.Round(ImGui.GetFontSize() * 1.15f);
-            var gap = glyph + (ImGui.GetStyle().ItemInnerSpacing.X * 2);
-            var parentDl = ImGui.GetWindowDrawList();
-            var framePos = ImGui.GetCursorScreenPos();
-            var frameH = ImGui.GetFrameHeight();
-            var open = ImGui.BeginCombo($"Type##{label}", GlyphUi.Pad(gap) + DutyCatalog.DisplayName(this.type));
-            if (open)
-            {
-                ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
-                foreach (var t in types)
-                {
-                    var p = ImGui.GetCursorScreenPos();
-                    if (ImGui.Selectable($"{GlyphUi.Pad(gap)}{DutyCatalog.DisplayName(t)}##{label}type{t}", t == this.type, ImGuiSelectableFlags.None, new Vector2(0, glyph + 2)))
-                        this.type = t;
-                    DutyGlyphs.Draw(new ImGuiCanvas(ImGui.GetWindowDrawList()), t, p + new Vector2(0, 1), glyph);
-                }
+            var k = kind;
+            if (IconCombo($"Type##{label}", this.type, types, DutyCatalog.DisplayName,
+                    (dl, t, pos, size) => GlyphUi.DrawTypeIcon(dl, t, k, pos, size), out var pickedType))
+                this.type = pickedType;
 
-                ImGui.PopStyleVar();
-                ImGui.EndCombo();
-            }
-
-            DutyGlyphs.Draw(new ImGuiCanvas(parentDl), this.type,
-                framePos + new Vector2(ImGui.GetStyle().FramePadding.X * 0.6f, (frameH - glyph) * 0.5f), glyph);
-
-            // Release order, newest at the top. FFLogs gives encounters rising ids as content
-            // releases (M1 < M4, and each tier after the last), so sort by encounter id, newest
-            // first. A fight listed in two zones (for example a legacy ultimates zone) shows once,
-            // under its current zone.
+            // Release order, newest at the top. A fight in two zones (a legacy zone) shows once.
             var fights = all
                 .Where(e => e.ExpansionId == this.expansionId && e.Category == this.type)
                 .OrderByDescending(e => e.Id)
@@ -338,12 +349,38 @@ public sealed class ConfigWindow : Window
                 .ThenByDescending(e => e.ZoneId)
                 .DistinctBy(e => e.Id)
                 .ToList();
-            var manyZones = fights.Select(e => e.ZoneId).Distinct().Count() > 1;
-            string Label(EncounterInfo e) => manyZones ? $"{e.Name}  ·  {e.ZoneName}" : e.Name;
 
             var currentEnc = all.FirstOrDefault(e => e.Id == current);
+            var changed = this.FightCombo(fights, currentEnc, current, noneLabel, ref selected);
+
+            ImGui.Unindent();
+            return changed;
+        }
+
+        /// <summary>Fight list: a banner on the left, the fight and its duty on the right.</summary>
+        private bool FightCombo(List<EncounterInfo> fights, EncounterInfo? currentEnc, int current, string noneLabel, ref int selected)
+        {
+            var style = ImGui.GetStyle();
+            var font = ImGui.GetFontSize();
+            var rowH = MathF.Round(font * 2.9f);
+            var thumbH = rowH - 4;
+            var thumbW = MathF.Round(thumbH * DutyArt.Aspect);
+            var textX = thumbW + (style.ItemInnerSpacing.X * 3);
+
+            var lines = fights.Select(e =>
+            {
+                var duty = art.MatchFor(e)?.Duty.Name;
+                var sub = duty != null && !duty.Equals(e.Name, StringComparison.OrdinalIgnoreCase) ? duty : e.ZoneName;
+                return (Fight: e, Title: e.Name, Sub: sub);
+            }).ToList();
+
+            // The popup is wide enough for the longest text, and about seven rows tall.
+            var textW = lines.Count == 0 ? 0 : lines.Max(l => Math.Max(ImGui.CalcTextSize(l.Title).X, ImGui.CalcTextSize(l.Sub).X));
+            var popupW = Math.Max(ImGui.CalcItemWidth(), textX + textW + (style.WindowPadding.X * 2) + style.ScrollbarSize + 8);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(popupW, 0), new Vector2(popupW, (rowH + style.ItemSpacing.Y) * 7.5f));
+
             var changed = false;
-            if (ImGui.BeginCombo($"Fight##{label}", currentEnc != null ? currentEnc.Name : noneLabel))
+            if (ImGui.BeginCombo($"Fight##{label}", currentEnc?.Name ?? noneLabel, ImGuiComboFlags.HeightLargest))
             {
                 if (ImGui.Selectable($"{noneLabel}##{label}none", current == 0))
                 {
@@ -351,41 +388,138 @@ public sealed class ConfigWindow : Window
                     changed = true;
                 }
 
-                var thumbH = MathF.Round(ImGui.GetFontSize() * 1.9f);
-                var thumbW = MathF.Round(thumbH * DutyArt.Aspect);
-                var pad = GlyphUi.Pad(thumbW + (ImGui.GetStyle().ItemInnerSpacing.X * 2));
-                ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
-                foreach (var e in fights)
+                var text = ImGui.GetColorU32(ImGuiCol.Text);
+                var dim = ImGui.GetColorU32(ImGuiCol.TextDisabled);
+                foreach (var l in lines)
                 {
-                    var p = ImGui.GetCursorScreenPos() + new Vector2(0, 1);
-                    if (ImGui.Selectable($"{pad}{Label(e)}##{label}fight{e.Id}", e.Id == current, ImGuiSelectableFlags.None, new Vector2(0, thumbH + 2)))
+                    var e = l.Fight;
+                    if (ImGui.Selectable($"##{label}fight{e.Id}", e.Id == current, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
                     {
                         selected = e.Id;
                         changed = true;
                     }
 
+                    var min = ImGui.GetItemRectMin();
                     var dl = ImGui.GetWindowDrawList();
+                    var p = min + new Vector2(2, 2);
                     if (DutyArt.Texture(art.ImageFor(e)) is { } tex)
                     {
                         dl.AddImageRounded(tex.Handle, p, p + new Vector2(thumbW, thumbH), Vector2.Zero, Vector2.One, 0xFFFFFFFF, thumbH * 0.12f);
                     }
                     else
                     {
-                        // No known duty: a quiet placeholder with the type glyph in the middle.
-                        dl.AddRectFilled(p, p + new Vector2(thumbW, thumbH), ImGui.GetColorU32(DutyGlyphs.ColorOf(e.Category).WithAlpha(0.08f)), thumbH * 0.12f);
-                        var g = MathF.Round(thumbH * 0.72f);
-                        DutyGlyphs.Draw(new ImGuiCanvas(dl), e.Category, p + new Vector2((thumbW - g) * 0.5f, (thumbH - g) * 0.5f), g);
+                        // No known duty: a quiet tile with the type icon in the middle.
+                        dl.AddRectFilled(p, p + new Vector2(thumbW, thumbH), ImGui.GetColorU32(new Vector4(1, 1, 1, 0.05f)), thumbH * 0.12f);
+                        var g = MathF.Round(thumbH * 0.7f);
+                        GlyphUi.DrawTypeIcon(dl, e.Category, Expansions.Parse(e.Expansion), p + new Vector2((thumbW - g) * 0.5f, (thumbH - g) * 0.5f), g);
                     }
-                }
 
-                ImGui.PopStyleVar();
+                    var top = min.Y + ((rowH - (font * 2) - 2) * 0.5f);
+                    dl.AddText(new Vector2(min.X + textX, top), text, l.Title);
+                    dl.AddText(new Vector2(min.X + textX, top + font + 2), dim, l.Sub);
+                }
 
                 ImGui.EndCombo();
             }
 
-            ImGui.Unindent();
             return changed;
         }
+
+        /// <summary>Expansions shown as their title logo word; emblem and name if the logo is not available.</summary>
+        private static bool ExpansionCombo(string id, (int Id, string Name) current, IReadOnlyList<(int Id, string Name)> items, out (int Id, string Name) chosen)
+        {
+            chosen = current;
+            var changed = false;
+            var style = ImGui.GetStyle();
+            var dl = ImGui.GetWindowDrawList();
+            var pos = ImGui.GetCursorScreenPos();
+            var frameH = ImGui.GetFrameHeight();
+            var rowH = MathF.Round(ImGui.GetFontSize() * 1.7f);
+            var text = ImGui.GetColorU32(ImGuiCol.Text);
+
+            // Draws one entry: the logo word, or the emblem and the name.
+            void Entry(ImDrawListPtr target, (int Id, string Name) x, Vector2 at, float h)
+            {
+                var kind = Expansions.Parse(x.Name);
+                if (GlyphUi.DrawWordmark(target, kind, at, h))
+                    return;
+                GlyphUi.DrawExpansionIcon(target, kind, at, h);
+                target.AddText(at + new Vector2(h + style.ItemInnerSpacing.X, (h - ImGui.GetFontSize()) * 0.5f), text, x.Name);
+            }
+
+            var widest = items.Max(x => Math.Max(GlyphUi.WordmarkWidth(Expansions.Parse(x.Name), rowH - 6), rowH + ImGui.CalcTextSize(x.Name).X));
+            var popupW = Math.Max(ImGui.CalcItemWidth(), widest + (style.WindowPadding.X * 2) + 12);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(popupW, 0), new Vector2(popupW, float.MaxValue));
+            if (ImGui.BeginCombo(id, string.Empty, ImGuiComboFlags.HeightLargest))
+            {
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var it = items[i];
+                    if (ImGui.Selectable($"##{id}row{i}", it.Id == current.Id, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+                    {
+                        chosen = it;
+                        changed = true;
+                    }
+
+                    Entry(ImGui.GetWindowDrawList(), it, ImGui.GetItemRectMin() + new Vector2(4, 3), rowH - 6);
+                }
+
+                ImGui.EndCombo();
+            }
+
+            Entry(dl, current, pos + new Vector2(4, 3), frameH - 6);
+            return changed;
+        }
+
+        /// <summary>A combo whose closed box and rows show an icon before the text.</summary>
+        private static bool IconCombo<T>(string id, T current, IReadOnlyList<T> items, Func<T, string> name, Action<ImDrawListPtr, T, Vector2, float> icon, out T chosen)
+        {
+            chosen = current;
+            var changed = false;
+            var style = ImGui.GetStyle();
+            var dl = ImGui.GetWindowDrawList();
+            var pos = ImGui.GetCursorScreenPos();
+            var frameH = ImGui.GetFrameHeight();
+            var boxIcon = MathF.Round(frameH - 4);
+            var rowIcon = MathF.Round(ImGui.GetFontSize() * 1.45f);
+
+            if (ImGui.BeginCombo(id, string.Empty))
+            {
+                var text = ImGui.GetColorU32(ImGuiCol.Text);
+                for (var i = 0; i < items.Count; i++)
+                {
+                    var it = items[i];
+                    if (ImGui.Selectable($"##{id}row{i}", EqualityComparer<T>.Default.Equals(it, current), ImGuiSelectableFlags.None, new Vector2(0, rowIcon + 4)))
+                    {
+                        chosen = it;
+                        changed = true;
+                    }
+
+                    var min = ImGui.GetItemRectMin();
+                    var rowDl = ImGui.GetWindowDrawList();
+                    icon(rowDl, it, min + new Vector2(2, 2), rowIcon);
+                    rowDl.AddText(min + new Vector2(rowIcon + (style.ItemInnerSpacing.X * 2), (rowIcon + 4 - ImGui.GetFontSize()) * 0.5f), text, name(it));
+                }
+
+                ImGui.EndCombo();
+            }
+
+            // The closed box: icon and name drawn over the empty preview.
+            var x = pos.X + 2;
+            icon(dl, current, new Vector2(x, pos.Y + ((frameH - boxIcon) * 0.5f)), boxIcon);
+            dl.AddText(new Vector2(x + boxIcon + style.ItemInnerSpacing.X, pos.Y + style.FramePadding.Y), ImGui.GetColorU32(ImGuiCol.Text), name(current));
+            return changed;
+        }
+    }
+
+    private static void MetricTooltip(RankMetric m)
+    {
+        ImGui.BeginTooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 22f);
+        ImGui.Text(GlyphUi.MetricName(m));
+        ImGui.TextDisabled(GlyphUi.MetricDescription(m));
+        ImGui.PopTextWrapPos();
+        ImGui.EndTooltip();
     }
 
     private void Toggle(string label, Func<bool> get, Action<bool> set)

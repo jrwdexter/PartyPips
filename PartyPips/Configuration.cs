@@ -10,11 +10,13 @@ public enum ScoreMode
     Median,
 }
 
+/// <summary>FFLogs ranking metrics, named as the API names them. The order keeps saved settings valid.</summary>
 public enum RankMetric
 {
     rdps,
-    adps,
+    pdps,
     ndps,
+    cdps,
 }
 
 public enum ScoreScope
@@ -53,6 +55,12 @@ public sealed class Configuration : IPluginConfiguration
     public ScoreMode Mode { get; set; } = ScoreMode.Best;
     public RankMetric Metric { get; set; } = RankMetric.rdps;
     public ScoreScope ScoreBy { get; set; } = ScoreScope.AllJobs;
+
+    /// <summary>The median uses only the most recent N kills. 0 means all time.</summary>
+    public int MedianWindow { get; set; } = 0;
+
+    /// <summary>Show the game's duty banner at the top of the badge tooltip.</summary>
+    public bool ShowBannerInTooltip { get; set; } = false;
 
     /// <summary>What a left-click on a badge opens. Shift + left-click opens the other site.</summary>
     public ClickTarget ClickOpens { get; set; } = ClickTarget.FFLogs;

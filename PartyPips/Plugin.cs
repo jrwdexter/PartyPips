@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Game;
@@ -25,6 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PartyOverlay overlay;
     private readonly WindowSystem windows = new("PartyPips");
     private readonly ConfigWindow configWindow;
+    private readonly DutyArt art;
 
     public Plugin(IDalamudPluginInterface pluginInterface)
     {
@@ -33,14 +35,15 @@ public sealed class Plugin : IDalamudPlugin
         this.config = pluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         this.scores = new ScoreService(this.config, UltimateDutyNames());
         this.duty = new DutyDetector(this.config, this.scores);
-        var art = new DutyArt(this.config, this.duty);
+        var art = new DutyArt(this.config, this.duty, this.scores);
+        this.art = art;
         this.overlay = new PartyOverlay(this.config, this.scores, this.duty, art);
         this.configWindow = new ConfigWindow(this.config, this.scores, this.duty, this.overlay, art);
         this.windows.AddWindow(this.configWindow);
 
-        Services.CommandManager.AddHandler(Command, new CommandInfo((_, _) => this.configWindow.Toggle())
+        Services.CommandManager.AddHandler(Command, new CommandInfo((_, args) => this.OnPips(args))
         {
-            HelpMessage = "Open the Party Pips settings.",
+            HelpMessage = "Open the Party Pips settings. /pips export writes the FFLogs fight list and banner matches to a file.",
         });
         Services.CommandManager.AddHandler(OnCommand, new CommandInfo((_, _) => this.SetEnabled(true))
         {
@@ -59,6 +62,14 @@ public sealed class Plugin : IDalamudPlugin
         pluginInterface.UiBuilder.OpenConfigUi += this.configWindow.Toggle;
         pluginInterface.UiBuilder.OpenMainUi += this.configWindow.Toggle;
         Services.Framework.Update += this.OnFrameworkUpdate;
+    }
+
+    private void OnPips(string args)
+    {
+        if (args.Trim().Equals("export", StringComparison.OrdinalIgnoreCase))
+            Services.Chat.Print(FightExport.Write(this.scores, this.art), "Party Pips");
+        else
+            this.configWindow.Toggle();
     }
 
     private void SetEnabled(bool enabled)

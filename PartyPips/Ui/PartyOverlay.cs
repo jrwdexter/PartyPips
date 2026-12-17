@@ -60,9 +60,11 @@ public sealed class PartyOverlay
             return;
         }
 
-        if (!this.duty.IsHighEndDuty && !this.config.PreviewEverywhere)
+        if (!this.duty.ShowsOverlay && !this.config.PreviewEverywhere)
         {
-            this.Status = "Hidden: not in a high-end duty. Turn on \"Preview everywhere\" to test.";
+            this.Status = this.duty.IsFieldOpHost
+                ? "Hidden: field op zone, no boss in view yet."
+                : "Hidden: not in a high-end duty. Turn on \"Preview everywhere\" to test.";
             return;
         }
 
@@ -150,7 +152,7 @@ public sealed class PartyOverlay
         }
         else
         {
-            data = this.scores.Get(row.Character, enc.Id);
+            data = this.scores.Get(row.Character, enc.Id, enc.Difficulty);
             view = this.ToView(data, row);
         }
 
@@ -228,7 +230,7 @@ public sealed class PartyOverlay
         }
 
         // Only the active trial counts, filtered to the current job if the setting says so.
-        var sum = data.Summarize(this.BadgeJobKey(row));
+        var sum = data.Summarize(this.BadgeJobKey(row), this.config.MedianWindow);
         var value = this.config.Mode == ScoreMode.Best ? sum.Best : sum.Median;
         if (value == null)
             return new BadgeView(LoadState.NoLogs, null, sum.Kills, "—");
@@ -245,19 +247,24 @@ public sealed class PartyOverlay
         ImGui.BeginTooltip();
         try
         {
-            // 1. Duty: the game's banner when known, then the type glyph and the duty name.
+            // 1. Duty: the banner (if turned on), then the type icon and the duty name.
             var metric = GlyphUi.MetricName(this.config.Metric);
-            var image = this.duty.IsHighEndDuty ? this.duty.DutyImage : enc != null ? this.art.ImageFor(enc) : 0;
-            if (GlyphUi.Banner(image, 260f * ImGuiHelpers.GlobalScale))
-                ImGui.Spacing();
+            var inDuty = this.duty.ShowsOverlay;
+            if (this.config.ShowBannerInTooltip)
+            {
+                var image = inDuty ? this.duty.DutyImage : enc != null ? this.art.ImageFor(enc) : 0;
+                if (GlyphUi.Banner(image, 260f * ImGuiHelpers.GlobalScale))
+                    ImGui.Spacing();
+            }
+
             if (enc != null)
             {
-                GlyphUi.Inline(enc.Category);
+                GlyphUi.InlineType(enc.Category, Expansions.Parse(enc.Expansion));
                 ImGui.SameLine();
                 ImGui.AlignTextToFramePadding();
             }
 
-            ImGui.Text(this.duty.IsHighEndDuty && this.duty.DutyName.Length > 0
+            ImGui.Text(inDuty && this.duty.DutyName.Length > 0
                 ? this.duty.DutyName
                 : enc != null ? $"Preview: {enc.Name}" : "Preview");
             if (enc != null)
@@ -276,7 +283,7 @@ public sealed class PartyOverlay
                 if (badgeOnJob)
                     BadgeMarker();
                 if (jobKey != null)
-                    DrawSummary(data.Summarize(jobKey), $"No ranked kills as {Jobs.DisplayName(row.JobId)}.", false);
+                    DrawSummary(data.Summarize(jobKey, this.config.MedianWindow), $"No ranked kills as {Jobs.DisplayName(row.JobId)}.", false);
 
                 Divider();
 
@@ -284,7 +291,7 @@ public sealed class PartyOverlay
                 ImGui.Text("All jobs");
                 if (!badgeOnJob)
                     BadgeMarker();
-                DrawSummary(data.Summarize(null), "No kills logged for this trial.", true);
+                DrawSummary(data.Summarize(null, this.config.MedianWindow), "No kills logged for this trial.", true);
             }
             else
             {
@@ -347,7 +354,7 @@ public sealed class PartyOverlay
         ImGui.TextColored(ParseColors.Muted, "(badge)");
     }
 
-    private static void DrawSummary(ScoreSummary sum, string emptyText, bool showBestJob)
+    private void DrawSummary(ScoreSummary sum, string emptyText, bool showBestJob)
     {
         if (!sum.HasKills)
         {
@@ -356,7 +363,7 @@ public sealed class PartyOverlay
         }
 
         ScoreLine("Best", sum.Best);
-        ScoreLine("Median", sum.Median);
+        ScoreLine(this.config.MedianWindow > 0 ? $"Median (last {this.config.MedianWindow})" : "Median", sum.Median);
         var kills = $"Kills: {sum.Kills}";
         if (showBestJob && sum.BestSpec is { Length: > 0 } spec)
             kills += $"   ·   Best job: {Jobs.SpecDisplay(spec)}";

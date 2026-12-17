@@ -39,14 +39,27 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 
 ## Duty art
 
-- **Banners:** the tooltip and the settings show the game's own Duty Finder banner for the fight. The plugin loads it from the game files; nothing is downloaded.
-- **Type glyphs:** each duty type has a small glyph: claw marks (Savage), lightning (Extreme), crown (Ultimate), moon (Unreal), gate (Criterion), banner (Field Op) and sparkle (Other).
-- **Fight list:** a fight shows its banner when the plugin knows its duty: the duty name matches (ultimates), or you were in that duty before. Other fights show their type glyph.
+- **Banners:** the fight list shows the game's own Duty Finder banner for each fight. The tooltip can show it too ("Show the duty banner in the tooltip", off by default).
+- **Type icons:** the game's own content type icons (Raids, Trials, Ultimate Raids, V&C, Eureka, Save the Queen, Occult Crescent, Chaotic Alliance Raid).
+- **Expansions:** the English expansion word from the game's title screen logo.
+- **Source:** all of this art loads from your game files through Dalamud at run time. The repo ships none of it.
+- **Matching:** the game does not link an FFLogs fight to a duty. Party Pips matches by duty name, by FFLogs zone name, by the boss name in the duty's Duty Finder text, and by release order between known matches. `/pips export` writes the FFLogs fight list and each fight's match to `fflogs-fights.json` in the plugin config folder.
+
+## Field ops
+
+- Delubrum Reginae shows as its savage version only.
+- The Baldesion Arsenal, the Dalriada, Castrum Lacus Litore and the Forked Tower run inside a larger zone. There the badges show while one of the field op's bosses is in view.
 
 ## Commands
 
 - `/pips`: open the settings.
+- `/pips export`: write the FFLogs fight list and the banner matches to a file.
 - `/pipson`, `/pipsoff`, `/pipstoggle`: turn the pips on, off, or switch them. The setting is saved.
+
+## Score settings
+
+- **Metric:** rDPS, pDPS, nDPS or cDPS. Hover each one in the settings for an explanation.
+- **Median over:** with "Median parse", a slider picks the last 3 to 50 kills. The right end of the slider is "All time".
 
 ## Badge
 

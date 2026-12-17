@@ -169,23 +169,24 @@ public sealed class FFLogsClient : IDisposable
     private bool lodestoneFieldWorks = true;
 
     /// <summary>Gets every ranked kill of a character on one encounter, with the job of each kill.</summary>
-    public async Task<PlayerScores> GetCharacterAsync(CharacterRef c, int encounterId, RankMetric metric, CancellationToken ct)
+    public async Task<PlayerScores> GetCharacterAsync(CharacterRef c, int encounterId, int? difficulty, RankMetric metric, CancellationToken ct)
     {
         try
         {
-            return await this.GetCharacterCoreAsync(c, encounterId, metric, this.lodestoneFieldWorks, ct).ConfigureAwait(false);
+            return await this.GetCharacterCoreAsync(c, encounterId, difficulty, metric, this.lodestoneFieldWorks, ct).ConfigureAwait(false);
         }
         catch (FFLogsException ex) when (this.lodestoneFieldWorks && ex.Message.Contains("lodestone", StringComparison.OrdinalIgnoreCase))
         {
             // The schema does not have the field: stop asking for it. Tomestone links then fall back to FFLogs.
             Services.Log.Warning($"FFLogs rejected lodestoneID ({ex.Message}). Tomestone links will open FFLogs.");
             this.lodestoneFieldWorks = false;
-            return await this.GetCharacterCoreAsync(c, encounterId, metric, false, ct).ConfigureAwait(false);
+            return await this.GetCharacterCoreAsync(c, encounterId, difficulty, metric, false, ct).ConfigureAwait(false);
         }
     }
 
-    private async Task<PlayerScores> GetCharacterCoreAsync(CharacterRef c, int encounterId, RankMetric metric, bool withLodestone, CancellationToken ct)
+    private async Task<PlayerScores> GetCharacterCoreAsync(CharacterRef c, int encounterId, int? difficulty, RankMetric metric, bool withLodestone, CancellationToken ct)
     {
+        var difficultyArg = difficulty is { } d ? $", difficulty: {d}" : string.Empty;
         var q = $$"""
             query($name: String!, $server: String!, $region: String!, $enc: Int!) {
               characterData {
@@ -193,7 +194,7 @@ public sealed class FFLogsClient : IDisposable
                   id
                   {{(withLodestone ? "lodestoneID" : string.Empty)}}
                   hidden
-                  encounterRankings(encounterID: $enc, metric: {{metric}})
+                  encounterRankings(encounterID: $enc, metric: {{metric}}{{difficultyArg}})
                 }
               }
             }
@@ -224,7 +225,7 @@ public sealed class FFLogsClient : IDisposable
             {
                 if (r == null || Num(r["rankPercent"]) is not { } pct)
                     continue;
-                ranks.Add(new RankEntry(pct, r["spec"]?.GetValue<string>() ?? string.Empty));
+                ranks.Add(new RankEntry(pct, r["spec"]?.GetValue<string>() ?? string.Empty, Num(r["startTime"]) ?? 0));
             }
         }
 

@@ -91,7 +91,7 @@ public sealed class ScoreService : IDisposable
     }
 
     /// <summary>Returns the cached scores, or a Loading result and starts a fetch. Call from the draw thread.</summary>
-    public PlayerScores Get(CharacterRef c, int encounterId)
+    public PlayerScores Get(CharacterRef c, int encounterId, int? difficulty = null)
     {
         if (!this.HasCredentials)
             return new PlayerScores { State = LoadState.NoCredentials, Character = c, Message = "Set your FFLogs API client in /pips." };
@@ -102,7 +102,7 @@ public sealed class ScoreService : IDisposable
             return hit;
 
         if (this.inFlight.TryAdd(key, 0))
-            _ = this.FetchAsync(c, encounterId, metric, key);
+            _ = this.FetchAsync(c, encounterId, difficulty, metric, key);
 
         return hit ?? PlayerScores.Loading(c);
     }
@@ -113,14 +113,14 @@ public sealed class ScoreService : IDisposable
         return DateTime.UtcNow - s.FetchedAtUtc > ttl;
     }
 
-    private async Task FetchAsync(CharacterRef c, int encounterId, RankMetric metric, (string, string, string, int, RankMetric) key)
+    private async Task FetchAsync(CharacterRef c, int encounterId, int? difficulty, RankMetric metric, (string, string, string, int, RankMetric) key)
     {
         try
         {
             await this.gate.WaitAsync(this.cts.Token).ConfigureAwait(false);
             try
             {
-                var result = await this.client.GetCharacterAsync(c, encounterId, metric, this.cts.Token).ConfigureAwait(false);
+                var result = await this.client.GetCharacterAsync(c, encounterId, difficulty, metric, this.cts.Token).ConfigureAwait(false);
                 this.cache[key] = result;
             }
             finally
