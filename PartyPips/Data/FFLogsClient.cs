@@ -145,13 +145,18 @@ public sealed class FFLogsClient : IDisposable
             }
 
             List<int>? difficulties = null;
+            int? savageId = null;
             if (z["difficulties"] is JsonArray da)
             {
                 difficulties = new List<int>();
                 foreach (var d in da)
                 {
-                    if (d?["id"] != null)
-                        difficulties.Add(d["id"]!.GetValue<int>());
+                    if (d?["id"] == null) continue;
+                    var did = d["id"]!.GetValue<int>();
+                    difficulties.Add(did);
+                    var dname = d["name"]?.GetValue<string>() ?? "";
+                    if (did == 101 || dname.Contains("savage", StringComparison.OrdinalIgnoreCase))
+                        savageId ??= did;
                 }
             }
 
@@ -160,6 +165,7 @@ public sealed class FFLogsClient : IDisposable
                 ExpansionId = z["expansion"]?["id"]?.GetValue<int>() ?? 0,
                 Expansion = z["expansion"]?["name"]?.GetValue<string>() ?? "Unknown",
                 Difficulties = difficulties,
+                SavageDifficultyId = savageId,
             });
         }
 

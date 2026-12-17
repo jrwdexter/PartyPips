@@ -120,5 +120,8 @@ public sealed record ZoneInfo(int Id, string Name, bool Frozen, IReadOnlyList<En
     /// <summary>FFLogs difficulty ids (100 normal, 101 savage). Null when FFLogs did not return them.</summary>
     public IReadOnlyList<int>? Difficulties { get; init; }
 
+    /// <summary>The id of the difficulty FFLogs names "Savage" (normally 101), or null.</summary>
+    public int? SavageDifficultyId { get; init; }
+
     public DutyCategory Category { get; init; }
 }
