@@ -44,17 +44,30 @@ public sealed class ConfigWindow : Window
 
     public override void Draw()
     {
+        // Status and the main switch stay at the top, outside the sections.
         ImGui.TextColored(this.overlay.IsShowing ? ParseColors.Green : ParseColors.Orange, "Overlay:");
         ImGui.SameLine();
         ImGui.TextWrapped(this.overlay.Status);
+        this.Toggle("Show the pips  (/pipson, /pipsoff, /pipstoggle)", () => this.config.Enabled, v => this.config.Enabled = v);
         ImGui.Separator();
 
-        if (ImGui.CollapsingHeader("FFLogs API", ImGuiTreeNodeFlags.DefaultOpen))
-            this.DrawApi();
-        if (ImGui.CollapsingHeader("Display", ImGuiTreeNodeFlags.DefaultOpen))
-            this.DrawDisplay();
-        if (ImGui.CollapsingHeader("Current duty", ImGuiTreeNodeFlags.DefaultOpen))
-            this.DrawDuty();
+        // The connection section starts closed once it works.
+        Section("FFLogs connection", !this.scores.HasCredentials, this.DrawApi);
+        Section("Scores & data", true, this.DrawScores);
+        Section("Badge", true, this.DrawBadge);
+        Section("Tooltip & links", true, this.DrawTooltip);
+        Section("Preview", this.config.PreviewEverywhere, this.DrawPreview);
+        Section("Current duty", true, this.DrawDuty);
+    }
+
+    private static void Section(string title, bool openByDefault, Action draw)
+    {
+        if (!ImGui.CollapsingHeader(title, openByDefault ? ImGuiTreeNodeFlags.DefaultOpen : ImGuiTreeNodeFlags.None))
+            return;
+        ImGui.Indent();
+        draw();
+        ImGui.Unindent();
+        ImGui.Spacing();
     }
 
     private void DrawApi()
@@ -96,10 +109,8 @@ public sealed class ConfigWindow : Window
         ImGui.TextDisabled("The secret is saved in plain text in the Dalamud plugin config folder.");
     }
 
-    private void DrawDisplay()
+    private void DrawScores()
     {
-        this.Toggle("Show the pips  (/pipson, /pipsoff, /pipstoggle)", () => this.config.Enabled, v => this.config.Enabled = v);
-
         var mode = (int)this.config.Mode;
         if (ImGui.Combo("Score", ref mode, ModeNames, ModeNames.Length))
         {
@@ -153,16 +164,19 @@ public sealed class ConfigWindow : Window
             MetricTooltip(this.config.Metric);
         }
 
-        var click = (int)this.config.ClickOpens;
-        if (ImGui.Combo("Click opens", ref click, ClickNames, ClickNames.Length))
+
+        var minutes = this.config.CacheMinutes;
+        if (ImGui.SliderInt("Cache (minutes)", ref minutes, 1, 240, "%d", ImGuiSliderFlags.None))
         {
-            this.config.ClickOpens = (ClickTarget)click;
+            this.config.CacheMinutes = minutes;
             this.config.Save();
         }
 
-        ImGui.SameLine();
-        ImGui.TextDisabled("(Shift-click opens the other)");
+        ImGui.TextDisabled("Scores are kept this long before FFLogs is asked again.");
+    }
 
+    private void DrawBadge()
+    {
         var side = (int)this.config.Side;
         if (ImGui.Combo("Position", ref side, SideNames, SideNames.Length))
         {
@@ -191,26 +205,10 @@ public sealed class ConfigWindow : Window
             this.config.Save();
         }
 
+
         this.Toggle("Show the number", () => this.config.ShowNumber, v => this.config.ShowNumber = v);
         this.Toggle("Show the kill count", () => this.config.ShowKillCount, v => this.config.ShowKillCount = v);
         this.Toggle("Show my own score", () => this.config.ShowSelf, v => this.config.ShowSelf = v);
-        this.Toggle("Show the duty banner in the tooltip", () => this.config.ShowBannerInTooltip, v => this.config.ShowBannerInTooltip = v);
-        this.Toggle("Preview everywhere (not only in high-end duties)", () => this.config.PreviewEverywhere, v => this.config.PreviewEverywhere = v);
-        if (this.config.PreviewEverywhere)
-        {
-            this.EncounterCombo("Preview fight", this.config.PreviewEncounterId, "None", id =>
-            {
-                this.config.PreviewEncounterId = id;
-                this.config.Save();
-            });
-        }
-
-        var minutes = this.config.CacheMinutes;
-        if (ImGui.SliderInt("Cache (minutes)", ref minutes, 1, 240, "%d", ImGuiSliderFlags.None))
-        {
-            this.config.CacheMinutes = minutes;
-            this.config.Save();
-        }
 
         ImGui.Spacing();
         ImGui.TextDisabled("Pips:");
@@ -228,6 +226,36 @@ public sealed class ConfigWindow : Window
         ImGui.TextColored(ParseColors.Pink, "pink");
         ImGui.SameLine();
         ImGui.TextColored(ParseColors.Gold, "gold");
+    }
+
+    private void DrawTooltip()
+    {
+        this.Toggle("Show the duty banner in the tooltip", () => this.config.ShowBannerInTooltip, v => this.config.ShowBannerInTooltip = v);
+
+        var click = (int)this.config.ClickOpens;
+        if (ImGui.Combo("Click opens", ref click, ClickNames, ClickNames.Length))
+        {
+            this.config.ClickOpens = (ClickTarget)click;
+            this.config.Save();
+        }
+
+        ImGui.SameLine();
+        ImGui.TextDisabled("(Shift-click opens the other)");
+
+    }
+
+    private void DrawPreview()
+    {
+        this.Toggle("Preview everywhere (not only in high-end duties)", () => this.config.PreviewEverywhere, v => this.config.PreviewEverywhere = v);
+        if (this.config.PreviewEverywhere)
+        {
+            this.EncounterCombo("Preview fight", this.config.PreviewEncounterId, "None", id =>
+            {
+                this.config.PreviewEncounterId = id;
+                this.config.Save();
+            });
+        }
+
     }
 
     private void DrawDuty()
