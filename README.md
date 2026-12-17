@@ -22,7 +22,7 @@ A Dalamud plugin for Final Fantasy XIV. It shows each party member's FFLogs pars
 > - Don't use these numbers to kick players, call them out in chat, or gatekeep a party that did not ask for it.
 > - If logs help your group, talk about them together, kindly, and only when everyone wants to.
 >
-> If Party Pips makes your groups less friendly, turn it off with `/pipsoff`.
+> If Party Pips makes your groups less friendly, turn it off with `/pipsoff` or uninstall it.
 
 ## Install
 
