@@ -41,9 +41,10 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 
 - 5 pips. Filled pips and color follow the FFLogs tiers: gray 1, green 2, blue 3, purple 4, orange 5, pink and gold 5 with a glow.
 - The number is the best or median parse (setting) for the active trial only. There is no tier average.
+- "Badge shows" chooses the jobs: all jobs, or only the job the player is on now. The tooltip shows the other one, so you always see both.
 - Until the fight is identified, the badge shows the loading animation. If it is not identified after 30 seconds, the badge shows `?`: pick the fight in `/pips` → Current duty.
 - Wave pips and a spinner: loading. `—`: no kills. `hid`: hidden logs. `?`: not found. `!`: error (hover for the message).
-- Hover: best, median, kills and best job for the active trial.
+- Hover: best, median and kills for the active trial, for the jobs the badge does not show. For all jobs it also shows the best job.
 - Click: open the player's FFLogs or Tomestone page (setting: "Click opens"). Shift-click opens the other site. Right-click: fetch again.
 
 ## Duty to encounter matching

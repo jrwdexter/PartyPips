@@ -166,90 +166,77 @@ public sealed class FFLogsClient : IDisposable
         return list;
     }
 
-    /// <summary>Gets a character's zone rankings. A null zone means the FFLogs default (the latest raid tier).</summary>
     private bool lodestoneFieldWorks = true;
 
-    public async Task<PlayerScores> GetCharacterAsync(CharacterRef c, int? zoneId, RankMetric metric, CancellationToken ct)
+    /// <summary>Gets every ranked kill of a character on one encounter, with the job of each kill.</summary>
+    public async Task<PlayerScores> GetCharacterAsync(CharacterRef c, int encounterId, RankMetric metric, CancellationToken ct)
     {
         try
         {
-            return await this.GetCharacterCoreAsync(c, zoneId, metric, this.lodestoneFieldWorks, ct).ConfigureAwait(false);
+            return await this.GetCharacterCoreAsync(c, encounterId, metric, this.lodestoneFieldWorks, ct).ConfigureAwait(false);
         }
         catch (FFLogsException ex) when (this.lodestoneFieldWorks && ex.Message.Contains("lodestone", StringComparison.OrdinalIgnoreCase))
         {
             // The schema does not have the field: stop asking for it. Tomestone links then fall back to FFLogs.
             Services.Log.Warning($"FFLogs rejected lodestoneID ({ex.Message}). Tomestone links will open FFLogs.");
             this.lodestoneFieldWorks = false;
-            return await this.GetCharacterCoreAsync(c, zoneId, metric, false, ct).ConfigureAwait(false);
+            return await this.GetCharacterCoreAsync(c, encounterId, metric, false, ct).ConfigureAwait(false);
         }
     }
 
-    private async Task<PlayerScores> GetCharacterCoreAsync(CharacterRef c, int? zoneId, RankMetric metric, bool withLodestone, CancellationToken ct)
+    private async Task<PlayerScores> GetCharacterCoreAsync(CharacterRef c, int encounterId, RankMetric metric, bool withLodestone, CancellationToken ct)
     {
-        var zoneArg = zoneId.HasValue ? "zoneID: $zone, " : string.Empty;
-        var zoneVar = zoneId.HasValue ? ", $zone: Int" : string.Empty;
         var q = $$"""
-            query($name: String!, $server: String!, $region: String!{{zoneVar}}) {
+            query($name: String!, $server: String!, $region: String!, $enc: Int!) {
               characterData {
                 character(name: $name, serverSlug: $server, serverRegion: $region) {
                   id
                   {{(withLodestone ? "lodestoneID" : string.Empty)}}
                   hidden
-                  zoneRankings({{zoneArg}}metric: {{metric}})
+                  encounterRankings(encounterID: $enc, metric: {{metric}})
                 }
               }
             }
             """;
-        var vars = new JsonObject { ["name"] = c.Name, ["server"] = c.ServerSlug, ["region"] = c.Region };
-        if (zoneId.HasValue)
-            vars["zone"] = zoneId.Value;
+        var vars = new JsonObject { ["name"] = c.Name, ["server"] = c.ServerSlug, ["region"] = c.Region, ["enc"] = encounterId };
 
         var data = await this.QueryAsync(q, vars, ct).ConfigureAwait(false);
         var ch = data["characterData"]?["character"];
         if (ch == null)
-            return new PlayerScores { State = LoadState.NotFound, Character = c, ZoneId = zoneId, Message = "No FFLogs character found." };
+            return new PlayerScores { State = LoadState.NotFound, Character = c, EncounterId = encounterId, Message = "No FFLogs character found." };
 
         long? lodestoneId = Num(ch["lodestoneID"]) is { } lid && lid > 0 ? (long)lid : null;
-
         if (ch["hidden"]?.GetValue<bool>() == true)
-            return new PlayerScores { State = LoadState.Hidden, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId, Message = "This character's logs are hidden." };
+            return new PlayerScores { State = LoadState.Hidden, Character = c, LodestoneId = lodestoneId, EncounterId = encounterId, Message = "This character's logs are hidden." };
 
-        var zr = ch["zoneRankings"];
-        if (zr is JsonValue v && v.TryGetValue<string>(out var s))
-            zr = JsonNode.Parse(s); // Some clients deliver the JSON scalar as a string.
-        if (zr == null)
-            return new PlayerScores { State = LoadState.NoLogs, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId };
-        if (zr["error"] != null)
-            return new PlayerScores { State = LoadState.Error, Character = c, LodestoneId = lodestoneId, ZoneId = zoneId, Message = zr["error"]!.ToString() };
+        var er = ch["encounterRankings"];
+        if (er is JsonValue v && v.TryGetValue<string>(out var s))
+            er = JsonNode.Parse(s); // Some clients deliver the JSON scalar as a string.
+        if (er == null)
+            return new PlayerScores { State = LoadState.NoLogs, Character = c, LodestoneId = lodestoneId, EncounterId = encounterId };
+        if (er["error"] != null)
+            return new PlayerScores { State = LoadState.Error, Character = c, LodestoneId = lodestoneId, EncounterId = encounterId, Message = er["error"]!.ToString() };
 
-        var encounters = new List<EncounterScore>();
-        if (zr["rankings"] is JsonArray ranks)
+        var ranks = new List<RankEntry>();
+        if (er["ranks"] is JsonArray arr)
         {
-            foreach (var r in ranks)
+            foreach (var r in arr)
             {
-                if (r == null) continue;
-                encounters.Add(new EncounterScore
-                {
-                    EncounterId = r["encounter"]?["id"]?.GetValue<int>() ?? 0,
-                    Name = r["encounter"]?["name"]?.GetValue<string>() ?? "?",
-                    Best = Num(r["rankPercent"]),
-                    Median = Num(r["medianPercent"]),
-                    Kills = (int)(Num(r["totalKills"]) ?? 0),
-                    Spec = r["bestSpec"]?.GetValue<string>() ?? r["spec"]?.GetValue<string>(),
-                });
+                if (r == null || Num(r["rankPercent"]) is not { } pct)
+                    continue;
+                ranks.Add(new RankEntry(pct, r["spec"]?.GetValue<string>() ?? string.Empty));
             }
         }
 
-        var any = encounters.Exists(e => e.Kills > 0 || e.Best.HasValue);
+        var totalKills = (int)(Num(er["totalKills"]) ?? ranks.Count);
         return new PlayerScores
         {
-            State = any ? LoadState.Ready : LoadState.NoLogs,
+            State = ranks.Count > 0 || totalKills > 0 ? LoadState.Ready : LoadState.NoLogs,
             Character = c,
             LodestoneId = lodestoneId,
-            ZoneId = (int?)Num(zr["zone"]) ?? zoneId,
-            ZoneBestAverage = Num(zr["bestPerformanceAverage"]),
-            ZoneMedianAverage = Num(zr["medianPerformanceAverage"]),
-            Encounters = encounters,
+            EncounterId = encounterId,
+            TotalKills = totalKills,
+            Ranks = ranks,
         };
     }
 

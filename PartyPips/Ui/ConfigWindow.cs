@@ -15,6 +15,7 @@ public sealed class ConfigWindow : Window
 {
     private static readonly string[] ModeNames = { "Best parse", "Median parse" };
     private static readonly string[] MetricNames = { "rDPS", "aDPS", "nDPS" };
+    private static readonly string[] ScopeNames = { "All jobs (hover shows current job)", "Current job (hover shows all jobs)" };
     private static readonly string[] ClickNames = { "FFLogs", "Tomestone" };
     private static readonly string[] SideNames = { "Right of the party list", "Left of the party list" };
 
@@ -98,6 +99,13 @@ public sealed class ConfigWindow : Window
         if (ImGui.Combo("Score", ref mode, ModeNames, ModeNames.Length))
         {
             this.config.Mode = (ScoreMode)mode;
+            this.config.Save();
+        }
+
+        var scope = (int)this.config.ScoreBy;
+        if (ImGui.Combo("Badge shows", ref scope, ScopeNames, ScopeNames.Length))
+        {
+            this.config.ScoreBy = (ScoreScope)scope;
             this.config.Save();
         }
 

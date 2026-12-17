@@ -142,8 +142,8 @@ public sealed class PartyOverlay
         }
         else
         {
-            data = this.scores.Get(row.Character, enc.ZoneId);
-            view = this.ToView(data, enc);
+            data = this.scores.Get(row.Character, enc.Id);
+            view = this.ToView(data, row);
         }
 
         var key = $"{row.Name}@{row.WorldId}";
@@ -204,7 +204,11 @@ public sealed class PartyOverlay
         return $"Click: open {main}  ·  Shift-click: {other}  ·  Right-click: refresh";
     }
 
-    private BadgeView ToView(PlayerScores data, EncounterInfo enc)
+    /// <summary>The job key the badge filters on, or null for all jobs.</summary>
+    private string? BadgeJobKey(PartyRow row) =>
+        this.config.ScoreBy == ScoreScope.CurrentJob ? Jobs.KeyFor(row.JobId) : null;
+
+    private BadgeView ToView(PlayerScores data, PartyRow row)
     {
         switch (data.State)
         {
@@ -215,12 +219,12 @@ public sealed class PartyOverlay
             case LoadState.NoCredentials: return new BadgeView(data.State, null, 0, "!");
         }
 
-        // Only the active trial counts, never a tier average.
-        var e = data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
-        var value = this.config.Mode == ScoreMode.Best ? e?.Best : e?.Median;
-        if (e == null || value == null)
-            return new BadgeView(LoadState.NoLogs, null, e?.Kills ?? 0, "—");
-        return new BadgeView(LoadState.Ready, value, e.Kills, Math.Floor(value.Value).ToString("0"));
+        // Only the active trial counts, filtered to the current job if the setting says so.
+        var sum = data.Summarize(this.BadgeJobKey(row));
+        var value = this.config.Mode == ScoreMode.Best ? sum.Best : sum.Median;
+        if (value == null)
+            return new BadgeView(LoadState.NoLogs, null, sum.Kills, "—");
+        return new BadgeView(LoadState.Ready, value, sum.Kills, Math.Floor(value.Value).ToString("0"));
     }
 
     private void DrawTooltip(PartyRow row, PlayerScores data, EncounterInfo? enc)
@@ -258,7 +262,7 @@ public sealed class PartyOverlay
                     break;
                 case LoadState.Ready:
                 case LoadState.NoLogs:
-                    this.DrawTrialDetails(data, enc);
+                    this.DrawTrialDetails(data, row);
                     break;
                 case LoadState.Hidden:
                     ImGui.Text("This character's logs are hidden on FFLogs.");
@@ -286,18 +290,34 @@ public sealed class PartyOverlay
         }
     }
 
-    private void DrawTrialDetails(PlayerScores data, EncounterInfo? enc)
+    /// <summary>
+    /// Shows the scope the badge does not show: all jobs when the badge shows the current job,
+    /// and the current job when the badge shows all jobs.
+    /// </summary>
+    private void DrawTrialDetails(PlayerScores data, PartyRow row)
     {
-        var e = enc == null ? null : data.Encounters.FirstOrDefault(x => x.EncounterId == enc.Id);
-        if (e == null || (e.Kills == 0 && e.Best == null))
+        var badgeOnJob = this.BadgeJobKey(row) != null;
+        var otherKey = badgeOnJob ? null : Jobs.KeyFor(row.JobId);
+        var title = otherKey == null ? "All jobs" : $"As {Jobs.DisplayName(row.JobId)}";
+        var badgeTitle = badgeOnJob ? $"badge: {Jobs.DisplayName(row.JobId)} only" : "badge: all jobs";
+
+        ImGui.Text(title);
+        ImGui.SameLine();
+        ImGui.TextDisabled($"({badgeTitle})");
+
+        var sum = data.Summarize(otherKey);
+        if (!sum.HasKills)
         {
-            ImGui.Text("No kills logged for this trial.");
+            ImGui.TextDisabled(otherKey == null ? "No kills logged for this trial." : $"No ranked kills as {Jobs.DisplayName(row.JobId)}.");
             return;
         }
 
-        ScoreLine("Best", e.Best);
-        ScoreLine("Median", e.Median);
-        ImGui.Text($"Kills: {e.Kills}" + (e.Spec != null ? $"   ·   Best job: {e.Spec}" : string.Empty));
+        ScoreLine("Best", sum.Best);
+        ScoreLine("Median", sum.Median);
+        var kills = $"Kills: {sum.Kills}";
+        if (otherKey == null && sum.BestSpec is { Length: > 0 } spec)
+            kills += $"   ·   Best job: {Jobs.SpecDisplay(spec)}";
+        ImGui.Text(kills);
     }
 
     private static void ScoreLine(string label, double? value)

@@ -12,7 +12,7 @@ public sealed class ScoreService : IDisposable
 {
     private readonly Configuration config;
     private readonly FFLogsClient client;
-    private readonly ConcurrentDictionary<(string Name, string Server, string Region, int Zone, RankMetric Metric), PlayerScores> cache = new();
+    private readonly ConcurrentDictionary<(string Name, string Server, string Region, int Encounter, RankMetric Metric), PlayerScores> cache = new();
     private readonly ConcurrentDictionary<(string, string, string, int, RankMetric), byte> inFlight = new();
     private readonly SemaphoreSlim gate = new(3, 3);
     private readonly CancellationTokenSource cts = new();
@@ -91,18 +91,18 @@ public sealed class ScoreService : IDisposable
     }
 
     /// <summary>Returns the cached scores, or a Loading result and starts a fetch. Call from the draw thread.</summary>
-    public PlayerScores Get(CharacterRef c, int? zoneId)
+    public PlayerScores Get(CharacterRef c, int encounterId)
     {
         if (!this.HasCredentials)
             return new PlayerScores { State = LoadState.NoCredentials, Character = c, Message = "Set your FFLogs API client in /pips." };
 
         var metric = this.config.Metric;
-        var key = (c.Name, c.ServerSlug, c.Region, zoneId ?? 0, metric);
+        var key = (c.Name, c.ServerSlug, c.Region, encounterId, metric);
         if (this.cache.TryGetValue(key, out var hit) && !this.IsStale(hit))
             return hit;
 
         if (this.inFlight.TryAdd(key, 0))
-            _ = this.FetchAsync(c, zoneId, metric, key);
+            _ = this.FetchAsync(c, encounterId, metric, key);
 
         return hit ?? PlayerScores.Loading(c);
     }
@@ -113,20 +113,15 @@ public sealed class ScoreService : IDisposable
         return DateTime.UtcNow - s.FetchedAtUtc > ttl;
     }
 
-    private async Task FetchAsync(CharacterRef c, int? zoneId, RankMetric metric, (string, string, string, int, RankMetric) key)
+    private async Task FetchAsync(CharacterRef c, int encounterId, RankMetric metric, (string, string, string, int, RankMetric) key)
     {
         try
         {
             await this.gate.WaitAsync(this.cts.Token).ConfigureAwait(false);
             try
             {
-                var result = await this.client.GetCharacterAsync(c, zoneId, metric, this.cts.Token).ConfigureAwait(false);
+                var result = await this.client.GetCharacterAsync(c, encounterId, metric, this.cts.Token).ConfigureAwait(false);
                 this.cache[key] = result;
-
-                // The default zone resolves to a real zone id. Store it under that id too, so a later
-                // request for the same zone needs no second fetch.
-                if (zoneId == null && result.ZoneId is { } real)
-                    this.cache[(c.Name, c.ServerSlug, c.Region, real, metric)] = result;
             }
             finally
             {
@@ -139,7 +134,7 @@ public sealed class ScoreService : IDisposable
         catch (Exception ex)
         {
             Services.Log.Warning($"FFLogs lookup failed for {c.Name}@{c.WorldName}: {ex.Message}");
-            this.cache[key] = new PlayerScores { State = LoadState.Error, Character = c, ZoneId = zoneId, Message = ex.Message };
+            this.cache[key] = new PlayerScores { State = LoadState.Error, Character = c, EncounterId = encounterId, Message = ex.Message };
         }
         finally
         {

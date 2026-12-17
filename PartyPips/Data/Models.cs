@@ -26,16 +26,16 @@ public sealed record CharacterRef(string Name, string WorldName, string ServerSl
         $"https://tomestone.gg/character/{lodestoneId}/{Uri.EscapeDataString(Name.ToLowerInvariant().Replace(' ', '-'))}";
 }
 
-public sealed class EncounterScore
+/// <summary>One ranked kill: its parse percentile and the job (FFLogs spec, for example "BlackMage").</summary>
+public readonly record struct RankEntry(double Percent, string Spec);
+
+/// <summary>Best and median parse over a set of kills.</summary>
+public readonly record struct ScoreSummary(double? Best, double? Median, int Kills, string? BestSpec)
 {
-    public int EncounterId { get; init; }
-    public string Name { get; init; } = string.Empty;
-    public double? Best { get; init; }
-    public double? Median { get; init; }
-    public int Kills { get; init; }
-    public string? Spec { get; init; }
+    public bool HasKills => this.Kills > 0 || this.Best.HasValue;
 }
 
+/// <summary>A character's ranked kills on one encounter.</summary>
 public sealed class PlayerScores
 {
     public LoadState State { get; init; }
@@ -45,13 +45,44 @@ public sealed class PlayerScores
     /// <summary>The character's Lodestone ID, from FFLogs. Needed for the Tomestone link.</summary>
     public long? LodestoneId { get; init; }
 
-    public int? ZoneId { get; init; }
-    public double? ZoneBestAverage { get; init; }
-    public double? ZoneMedianAverage { get; init; }
-    public IReadOnlyList<EncounterScore> Encounters { get; init; } = Array.Empty<EncounterScore>();
+    public int EncounterId { get; init; }
+
+    /// <summary>All kills FFLogs counts, ranked or not.</summary>
+    public int TotalKills { get; init; }
+
+    public IReadOnlyList<RankEntry> Ranks { get; init; } = Array.Empty<RankEntry>();
     public DateTime FetchedAtUtc { get; init; } = DateTime.UtcNow;
 
     public static PlayerScores Loading(CharacterRef? c) => new() { State = LoadState.Loading, Character = c };
+
+    /// <summary>Summarizes the kills on all jobs (specKey null) or on one job.</summary>
+    /// <param name="specKey">A job key from <see cref="Jobs.Key"/>, or null for all jobs.</param>
+    public ScoreSummary Summarize(string? specKey)
+    {
+        var values = new List<double>();
+        double? best = null;
+        string? bestSpec = null;
+        foreach (var r in this.Ranks)
+        {
+            if (specKey != null && Jobs.Key(r.Spec) != specKey)
+                continue;
+            values.Add(r.Percent);
+            if (best == null || r.Percent > best)
+            {
+                best = r.Percent;
+                bestSpec = r.Spec;
+            }
+        }
+
+        if (values.Count == 0)
+            return new ScoreSummary(null, null, specKey == null ? this.TotalKills : 0, null);
+
+        values.Sort();
+        var mid = values.Count / 2;
+        var median = values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+        var kills = specKey == null ? Math.Max(this.TotalKills, values.Count) : values.Count;
+        return new ScoreSummary(best, median, kills, bestSpec);
+    }
 }
 
 public enum DutyCategory

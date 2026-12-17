@@ -17,6 +17,15 @@ public enum RankMetric
     ndps,
 }
 
+public enum ScoreScope
+{
+    /// <summary>Parses on every job. The tooltip shows the current job.</summary>
+    AllJobs,
+
+    /// <summary>Parses on the job the player is on now. The tooltip shows all jobs.</summary>
+    CurrentJob,
+}
+
 public enum ClickTarget
 {
     FFLogs,
@@ -40,6 +49,7 @@ public sealed class Configuration : IPluginConfiguration
 
     public ScoreMode Mode { get; set; } = ScoreMode.Best;
     public RankMetric Metric { get; set; } = RankMetric.rdps;
+    public ScoreScope ScoreBy { get; set; } = ScoreScope.AllJobs;
 
     /// <summary>What a left-click on a badge opens. Shift + left-click opens the other site.</summary>
     public ClickTarget ClickOpens { get; set; } = ClickTarget.FFLogs;
