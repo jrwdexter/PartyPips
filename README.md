@@ -10,6 +10,20 @@ A Dalamud plugin for Final Fantasy XIV. It shows each party member's FFLogs pars
 - **Links:** click a badge to open the player's FFLogs or Tomestone page.
 - **Game art:** the fight list uses the game's own duty banners and icons, loaded from your game files.
 
+**Contents:** [**Be kind to your fellow players**](#be-kind-to-your-fellow-players) · [Install](#install) · [Usage](#usage) · [Why Party Pips is not in the official repository](#why-party-pips-is-not-in-the-official-repository) · [Development](#development)
+
+## Be kind to your fellow players
+
+> [!IMPORTANT]
+> Party Pips is here to help you understand a fight and your group. It is not a tool to judge, exclude or harass anyone.
+>
+> - A parse is one number from one fight. It does not show how someone learns, how they help the group, or what kind of day they are having.
+> - Everyone starts as a beginner. New players and players without logs belong in parties too.
+> - Don't use these numbers to kick players, call them out in chat, or gatekeep a party that did not ask for it.
+> - If logs help your group, talk about them together, kindly, and only when everyone wants to.
+>
+> If Party Pips makes your groups less friendly, turn it off with `/pipsoff`.
+
 ## Install
 
 1. In game, open `/xlsettings` → **Experimental** → **Custom Plugin Repositories**, and add:
@@ -68,17 +82,6 @@ We don't plan to submit Party Pips to the official Dalamud repository, because i
 - **Plugins that show during combat need approval from the Dalamud team first.**
 
 We respect those rules and the reasons behind them. Party Pips stays a custom-repository plugin, and the Dalamud team does not review or support it.
-
-## Be kind to your fellow players
-
-Party Pips is here to help you understand a fight and your group. It is not a tool to judge, exclude or harass anyone.
-
-- A parse is one number from one fight. It does not show how someone learns, how they help the group, or what kind of day they are having.
-- Everyone starts as a beginner. New players and players without logs belong in parties too.
-- Don't use these numbers to kick players, call them out in chat, or gatekeep a party that did not ask for it.
-- If logs help your group, talk about them together, kindly, and only when everyone wants to.
-
-If Party Pips makes your groups less friendly, turn it off with `/pipsoff`.
 
 ## Development
 
