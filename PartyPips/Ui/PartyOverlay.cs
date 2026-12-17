@@ -227,6 +227,9 @@ public sealed class PartyOverlay
         return new BadgeView(LoadState.Ready, value, sum.Kills, Math.Floor(value.Value).ToString("0"));
     }
 
+    /// <summary>
+    /// Tooltip layout: duty, then active job performance, then all-job performance, then footer notes.
+    /// </summary>
     private void DrawTooltip(PartyRow row, PlayerScores data, EncounterInfo? enc)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8) * ImGuiHelpers.GlobalScale);
@@ -234,50 +237,59 @@ public sealed class PartyOverlay
         ImGui.BeginTooltip();
         try
         {
-            var iconSize = new Vector2(ImGui.GetFontSize() * 1.6f);
-            if (row.JobId != 0 &&
-                Services.TextureProvider.GetFromGameIcon(new GameIconLookup(62100 + row.JobId)).TryGetWrap(out var tex, out _) && tex != null)
-            {
-                ImGui.Image(tex.Handle, iconSize);
-                ImGui.SameLine();
-            }
+            // 1. Duty
+            var metric = this.config.Metric.ToString().ToUpperInvariant();
+            ImGui.Text(this.duty.IsHighEndDuty && this.duty.DutyName.Length > 0
+                ? this.duty.DutyName
+                : enc != null ? $"Preview: {enc.Name}" : "Preview");
+            if (enc != null)
+                ImGui.TextDisabled($"{enc.Name}  ·  {DutyCatalog.DisplayName(enc.Category)}  ·  {enc.Expansion}  ·  {metric}");
+            ImGui.TextDisabled(row.Character != null ? $"{row.Name} @ {row.Character.WorldName}" : row.Name);
 
-            ImGui.Text(row.Name);
-            if (row.Character != null)
+            ImGui.Separator();
+
+            var badgeOnJob = this.BadgeJobKey(row) != null;
+            if (data.State is LoadState.Ready or LoadState.NoLogs)
             {
-                ImGui.SameLine();
-                ImGui.TextDisabled($"@ {row.Character.WorldName}");
+                // 2. Active job performance
+                this.DrawJobIcon(row.JobId);
+                var jobKey = Jobs.KeyFor(row.JobId);
+                ImGui.Text(jobKey != null ? Jobs.DisplayName(row.JobId) : "Current job unknown");
+                if (badgeOnJob)
+                    BadgeMarker();
+                if (jobKey != null)
+                    DrawSummary(data.Summarize(jobKey), $"No ranked kills as {Jobs.DisplayName(row.JobId)}.", false);
+
+                ImGui.Separator();
+
+                // 3. All job performance
+                ImGui.Text("All jobs");
+                if (!badgeOnJob)
+                    BadgeMarker();
+                DrawSummary(data.Summarize(null), "No kills logged for this trial.", true);
+            }
+            else
+            {
+                var message = data.State switch
+                {
+                    LoadState.Loading => data.Message ?? "Loading from FFLogs…",
+                    LoadState.Hidden => "This character's logs are hidden on FFLogs.",
+                    LoadState.NotFound => data.Message ?? "Not found on FFLogs.",
+                    _ => data.Message ?? "Error.",
+                };
+                if (data.State is LoadState.Error or LoadState.NoCredentials)
+                    ImGui.TextColored(ParseColors.Error, message);
+                else
+                    ImGui.Text(message);
             }
 
             ImGui.Separator();
-            var metric = this.config.Metric.ToString().ToUpperInvariant();
-            ImGui.TextDisabled(enc != null
-                ? $"{enc.Name} · {metric}" + (this.duty.IsHighEndDuty ? string.Empty : " · preview")
-                : (this.duty.IsHighEndDuty ? this.duty.DutyName : "Preview"));
 
-            switch (data.State)
-            {
-                case LoadState.Loading:
-                    ImGui.Text(data.Message ?? "Loading from FFLogs…");
-                    break;
-                case LoadState.Ready:
-                case LoadState.NoLogs:
-                    this.DrawTrialDetails(data, row);
-                    break;
-                case LoadState.Hidden:
-                    ImGui.Text("This character's logs are hidden on FFLogs.");
-                    break;
-                case LoadState.NotFound:
-                    ImGui.Text(data.Message ?? "Not found on FFLogs.");
-                    break;
-                default:
-                    ImGui.TextColored(ParseColors.Error, data.Message ?? "Error.");
-                    break;
-            }
-
+            // 4. Footer notes
+            var mode = this.config.Mode == ScoreMode.Best ? "best" : "median";
+            ImGui.TextDisabled($"Badge: {mode} parse, {(badgeOnJob ? "current job" : "all jobs")}");
             if (row.Character != null)
             {
-                ImGui.Spacing();
                 ImGui.TextDisabled(ClickHint(this.config.ClickOpens));
                 if (data.LodestoneId == null && data.State is not LoadState.Loading)
                     ImGui.TextDisabled("No Lodestone ID from FFLogs: Tomestone links open FFLogs.");
@@ -290,32 +302,36 @@ public sealed class PartyOverlay
         }
     }
 
-    /// <summary>
-    /// Shows the scope the badge does not show: all jobs when the badge shows the current job,
-    /// and the current job when the badge shows all jobs.
-    /// </summary>
-    private void DrawTrialDetails(PlayerScores data, PartyRow row)
+    private void DrawJobIcon(uint jobId)
     {
-        var badgeOnJob = this.BadgeJobKey(row) != null;
-        var otherKey = badgeOnJob ? null : Jobs.KeyFor(row.JobId);
-        var title = otherKey == null ? "All jobs" : $"As {Jobs.DisplayName(row.JobId)}";
-        var badgeTitle = badgeOnJob ? $"badge: {Jobs.DisplayName(row.JobId)} only" : "badge: all jobs";
+        if (jobId == 0)
+            return;
+        var size = new Vector2(ImGui.GetFontSize() * 1.25f);
+        if (Services.TextureProvider.GetFromGameIcon(new GameIconLookup(62100 + jobId)).TryGetWrap(out var tex, out _) && tex != null)
+        {
+            ImGui.Image(tex.Handle, size);
+            ImGui.SameLine();
+        }
+    }
 
-        ImGui.Text(title);
+    private static void BadgeMarker()
+    {
         ImGui.SameLine();
-        ImGui.TextDisabled($"({badgeTitle})");
+        ImGui.TextColored(ParseColors.Muted, "(badge)");
+    }
 
-        var sum = data.Summarize(otherKey);
+    private static void DrawSummary(ScoreSummary sum, string emptyText, bool showBestJob)
+    {
         if (!sum.HasKills)
         {
-            ImGui.TextDisabled(otherKey == null ? "No kills logged for this trial." : $"No ranked kills as {Jobs.DisplayName(row.JobId)}.");
+            ImGui.TextDisabled(emptyText);
             return;
         }
 
         ScoreLine("Best", sum.Best);
         ScoreLine("Median", sum.Median);
         var kills = $"Kills: {sum.Kills}";
-        if (otherKey == null && sum.BestSpec is { Length: > 0 } spec)
+        if (showBestJob && sum.BestSpec is { Length: > 0 } spec)
             kills += $"   ·   Best job: {Jobs.SpecDisplay(spec)}";
         ImGui.Text(kills);
     }
