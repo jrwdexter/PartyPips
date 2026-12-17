@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using Lumina.Excel.Sheets;
 using PartyPips.Data;
 
@@ -100,12 +102,52 @@ public static unsafe class PartyListReader
                 }
             }
 
+            if (worldId == 0)
+                FromCrossRealm(hm.ContentId, name, ref worldId, ref jobId);
+
             rows.Add(new PartyRow(i, name, worldId, jobId, hm.EntityId == selfId && selfId != 0, ToCharacter(name, worldId), min, max));
         }
 
         if (rows.Count == 0)
             reason = $"No party rows read (addon rows: {addon->MemberCount}, HUD members: {hud->PartyMemberCount}).";
         return rows.Count > 0;
+    }
+
+    /// <summary>
+    /// Gets the home world and job of a cross-world party member who is not near the player.
+    /// Outside an instance the game keeps a cross-world party in InfoProxyCrossRealm, not in
+    /// the normal party group that IPartyList reads. Matches by content ID, then by name.
+    /// </summary>
+    private static void FromCrossRealm(ulong contentId, string name, ref uint worldId, ref uint jobId)
+    {
+        var proxy = InfoProxyCrossRealm.Instance();
+        if (proxy == null || !proxy->IsInCrossRealmParty)
+            return;
+
+        CrossRealmMember* found = contentId != 0 ? InfoProxyCrossRealm.GetMemberByContentId(contentId) : null;
+        if (found == null)
+        {
+            for (var g = 0; g < proxy->GroupCount && g < proxy->CrossRealmGroups.Length && found == null; g++)
+            {
+                ref var group = ref proxy->CrossRealmGroups[g];
+                for (var m = 0; m < group.GroupMemberCount && m < group.GroupMembers.Length; m++)
+                {
+                    var member = (CrossRealmMember*)Unsafe.AsPointer(ref group.GroupMembers[m]);
+                    if (string.Equals(member->NameString, name, StringComparison.Ordinal))
+                    {
+                        found = member;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (found == null || found->HomeWorld <= 0)
+            return;
+
+        worldId = (uint)found->HomeWorld;
+        if (jobId == 0)
+            jobId = found->ClassJobId;
     }
 
     private static CharacterRef? ToCharacter(string name, uint worldId)
