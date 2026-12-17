@@ -375,7 +375,7 @@ public sealed class PartyOverlay
         ImGui.Text($"{label}:");
         ImGui.SameLine();
         if (value is { } v)
-            ImGui.TextColored(ParseColors.For(v), $"{v:0.0}  ({ParseColors.TierName(v)})");
+            ImGui.TextColored(ParseColors.For(v), $"{v:0.0}");
         else
             ImGui.TextDisabled("—");
     }

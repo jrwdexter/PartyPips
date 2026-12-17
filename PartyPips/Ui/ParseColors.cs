@@ -36,17 +36,6 @@ public static class ParseColors
         _ => 1,
     };
 
-    public static string TierName(double pct) => pct switch
-    {
-        >= 100 => "Gold",
-        >= 99 => "Pink",
-        >= 95 => "Orange",
-        >= 75 => "Purple",
-        >= 50 => "Blue",
-        >= 25 => "Green",
-        _ => "Gray",
-    };
-
     public static Vector4 WithAlpha(this Vector4 c, float a) => new(c.X, c.Y, c.Z, c.W * a);
 
     private static Vector4 Hex(uint rgb) =>
