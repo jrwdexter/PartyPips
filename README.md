@@ -10,7 +10,18 @@ A Dalamud plugin for Final Fantasy XIV. It shows each party member's FFLogs pars
 - **Links:** click a badge to open the player's FFLogs or Tomestone page.
 - **Game art:** the fight list uses the game's own duty banners and icons, loaded from your game files.
 
-**Contents:** [**Be kind to your fellow players**](#be-kind-to-your-fellow-players) · [Install](#install) · [Usage](#usage) · [Why Party Pips is not in the official repository](#why-party-pips-is-not-in-the-official-repository) · [Development](#development)
+## Contents
+
+- [**Be kind to your fellow players**](#be-kind-to-your-fellow-players)
+- [Install](#install)
+- [Usage](#usage)
+  - [Commands](#commands)
+  - [Badge actions](#badge-actions)
+  - [Badge states](#badge-states)
+  - [Settings](#settings)
+  - [How Party Pips finds the fight](#how-party-pips-finds-the-fight)
+- [Why Party Pips is not in the official repository](#why-party-pips-is-not-in-the-official-repository)
+- [Development](#development)
 
 ## Be kind to your fellow players
 
@@ -39,15 +50,19 @@ The secret is saved in plain text in your Dalamud config folder, so use a client
 
 ## Usage
 
+### Commands
+
 | Command | Action |
 |---|---|
 | `/pips` | Open the settings. |
 | `/pipson` · `/pipsoff` · `/pipstoggle` | Turn the pips on, off, or switch them. |
 | `/pips export` | Write the FFLogs fight list and its banner matches to `fflogs-fights.json`, to help with bug reports. |
 
-**On a badge:** hover for details. Click to open FFLogs or Tomestone, as set in the settings. Shift-click opens the other site. Right-click fetches the scores again.
+### Badge actions
 
-**Badge states:**
+Hover a badge for details. Click to open FFLogs or Tomestone, as set in the settings. Shift-click opens the other site. Right-click fetches the scores again.
+
+### Badge states
 
 | Badge | Meaning |
 |---|---|
@@ -57,10 +72,14 @@ The secret is saved in plain text in your Dalamud config folder, so use a client
 | `?` | Player or fight not found. If the fight is not identified, pick it in `/pips` → **Current duty**. |
 | `!` | Error. Hover for the message. |
 
-**Main settings:** best or median parse (median over the last 3 to 50 kills, or all time), rDPS, aDPS, nDPS or cDPS, all jobs or the current job, and the badge position, size and content.
+### Settings
+
+The main settings are: best or median parse (median over the last 3 to 50 kills, or all time), rDPS, aDPS, nDPS or cDPS, all jobs or the current job, and the badge position, size and content.
+
+### How Party Pips finds the fight
 
 <details>
-<summary>How Party Pips finds the fight</summary>
+<summary>Show details</summary>
 
 **In a duty**, the plugin finds the FFLogs fight in this order:
 1. Your manual choice for the duty, in `/pips` → **Current duty**.
