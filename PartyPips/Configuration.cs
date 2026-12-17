@@ -10,13 +10,19 @@ public enum ScoreMode
     Median,
 }
 
-/// <summary>FFLogs ranking metrics, named as the API names them. The order keeps saved settings valid.</summary>
+/// <summary>FFLogs ranking metrics. The order keeps saved settings valid.</summary>
 public enum RankMetric
 {
     rdps,
-    pdps,
+    adps, // Sent to FFLogs as "dps". Same position as before, so saved settings stay valid.
     ndps,
     cdps,
+}
+
+public static class RankMetrics
+{
+    /// <summary>The metric value the FFLogs API expects. aDPS is "dps" there.</summary>
+    public static string ApiName(this RankMetric m) => m == RankMetric.adps ? "dps" : m.ToString();
 }
 
 public enum ScoreScope

@@ -99,7 +99,7 @@ public static class GlyphUi
     public static string MetricDescription(RankMetric m) => m switch
     {
         RankMetric.rdps => "Raid-contributing DPS. Your damage, minus the damage that other players' buffs added to it, plus the damage that your buffs added to others. FFLogs ranks on this by default.",
-        RankMetric.pdps => "The FFLogs API metric 'pdps'. Party Pips uses it in place of aDPS, which the API does not offer. aDPS removes the damage from single-target buffs (cards, Dance Partner, Left Eye) that you received; party-wide buffs still count.",
+        RankMetric.adps => "Adjusted DPS. Your damage, minus the damage from single-target buffs that you received (cards, Dance Partner, Left Eye). Party-wide buffs still count, and you get no credit for the buffs you give.",
         RankMetric.ndps => "Neutral DPS. Your damage with the damage from all external buffs removed. You get no credit for the buffs you give. It shows your own play, apart from your group.",
         RankMetric.cdps => "Like rDPS, you get credit for the damage your buffs add to others. But damage from single-target buffs that you received (cards, Dance Partner, Left Eye) is removed.",
         _ => string.Empty,
@@ -136,7 +136,7 @@ public static class GlyphUi
     public static string MetricName(RankMetric m) => m switch
     {
         RankMetric.rdps => "rDPS",
-        RankMetric.pdps => "pDPS",
+        RankMetric.adps => "aDPS",
         RankMetric.ndps => "nDPS",
         RankMetric.cdps => "cDPS",
         _ => m.ToString(),

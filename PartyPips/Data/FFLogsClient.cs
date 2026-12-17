@@ -200,7 +200,7 @@ public sealed class FFLogsClient : IDisposable
                   id
                   {{(withLodestone ? "lodestoneID" : string.Empty)}}
                   hidden
-                  encounterRankings(encounterID: $enc, metric: {{metric}}{{difficultyArg}})
+                  encounterRankings(encounterID: $enc, metric: {{metric.ApiName()}}{{difficultyArg}})
                 }
               }
             }

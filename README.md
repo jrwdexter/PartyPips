@@ -63,7 +63,7 @@ The output is `PartyPips/bin/Release/PartyPips.dll`.
 
 ## Score settings
 
-- **Metric:** rDPS, pDPS, nDPS or cDPS. Hover each one in the settings for an explanation.
+- **Metric:** rDPS, aDPS, nDPS or cDPS. Hover each one in the settings for an explanation.
 - **Median over:** with "Median parse", a slider picks the last 3 to 50 kills. The right end of the slider is "All time".
 
 ## Badge
