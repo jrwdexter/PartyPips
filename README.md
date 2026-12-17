@@ -2,7 +2,24 @@
 
 A personal Dalamud plugin (API 15). It shows each party member's FFLogs parse as colored pips beside the party list. It shows only in high-end duties (savage, extreme, ultimate, unreal, criterion savage).
 
-## Build
+## Install (custom plugin repository)
+
+1. In game, open `/xlsettings` → Experimental → Custom Plugin Repositories.
+2. Add this URL, tick "Enabled", then click Save:
+   `https://raw.githubusercontent.com/jrwdexter/PartyPips/main/repo.json`
+3. Open `/xlplugins`, search for "Party Pips", and install it.
+
+Dalamud offers each new release as a normal plugin update.
+
+## Release
+
+Push a version tag. CI builds against the latest Dalamud, attaches `latest.zip` to a GitHub release, and updates `repo.json` on `main`:
+
+```bash
+git tag v0.1.1.0 && git push origin v0.1.1.0
+```
+
+## Build locally
 
 ```bash
 cd PartyPips && dotnet build -c Release
@@ -10,7 +27,7 @@ cd PartyPips && dotnet build -c Release
 
 The output is `PartyPips/bin/Release/PartyPips.dll`.
 
-## Load in game
+## Load a local build in game
 
 1. In game, open `/xlsettings` → Experimental → Dev Plugin Locations.
 2. Add the full path to `PartyPips/bin/Release/PartyPips.dll`, then save.

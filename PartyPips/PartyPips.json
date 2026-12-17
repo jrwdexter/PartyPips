@@ -4,5 +4,12 @@
   "Punchline": "FFLogs parse pips next to your party list in savage, extreme and ultimate duties.",
   "Description": "Shows each party member's FFLogs best or median parse as colored pips beside the party list. Only shows in high-end duties. Needs your own FFLogs API client.",
   "ApplicableVersion": "any",
-  "Tags": ["fflogs", "party", "parse", "savage", "ultimate"]
+  "Tags": [
+    "fflogs",
+    "party",
+    "parse",
+    "savage",
+    "ultimate"
+  ],
+  "RepoUrl": "https://github.com/jrwdexter/PartyPips"
 }
