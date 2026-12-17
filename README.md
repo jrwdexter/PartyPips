@@ -1,5 +1,7 @@
 # Party Pips
 
+<img src="PartyPips/images/icon.png" width="128" alt="Party Pips icon">
+
 A personal Dalamud plugin (API 15). It shows each party member's FFLogs parse as colored pips beside the party list. It shows only in high-end duties (savage, extreme, ultimate, unreal, criterion savage).
 
 ## Install (custom plugin repository)

@@ -11,5 +11,6 @@
     "savage",
     "ultimate"
   ],
-  "RepoUrl": "https://github.com/jrwdexter/PartyPips"
+  "RepoUrl": "https://github.com/jrwdexter/PartyPips",
+  "IconUrl": "https://raw.githubusercontent.com/jrwdexter/PartyPips/main/PartyPips/images/icon.png"
 }
